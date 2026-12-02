@@ -1,5 +1,5 @@
 (()=>{'use strict';const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const jobId=new URLSearchParams(location.search).get('id')||new URLSearchParams(location.search).get('job');let detail,media=[];const responseQueues=new Map(),responseDrafts=new Map();let activePickers=[];let mediaRoundReady=false;let departmentHighlightTimer;let issuerEntryNormalized=false;let trackerDepartment=new URLSearchParams(location.search).get('department')||'';let categoryNames=new Map();let receivingDepartments=[];let completedRounds=new Map();
+const jobId=new URLSearchParams(location.search).get('id')||new URLSearchParams(location.search).get('job');let detail,media=[];const responseQueues=new Map(),responseDrafts=new Map(),editingResponses=new Set();let activePickers=[];let mediaRoundReady=false;let departmentHighlightTimer;let issuerEntryNormalized=false;let trackerDepartment=new URLSearchParams(location.search).get('department')||'';let categoryNames=new Map();let receivingDepartments=[];let completedRounds=new Map();
 const jobQuery=new URLSearchParams(location.search);
 const fromAllJobs=jobQuery.get('from')==='all-jobs';
 if(fromAllJobs){
@@ -153,7 +153,7 @@ function responseStatus(a,canReopen){
  else if(state==='IN_PROGRESS')title='กำลังดำเนินการ — ยังไม่ได้ส่งตรวจรับ';
  else title=label(a.status);
  const approved=a.approved_at?'<p class="response-status-meta">หัวหน้าแผนกรับเรื่องอนุมัติเมื่อ '+esc(new Date(a.approved_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</p>':'';
- return '<section class="response-status-box" role="status"><h3>สถานะการส่งงาน</h3><p class="response-status-title">'+esc(title)+'</p>'+approved+(canReopen?'<p class="response-status-meta">ยังแก้ไขได้ก่อนตรวจรับ กด “แก้ไขรายละเอียด” เพื่อกลับเป็นแบบร่าง และส่งตรวจใหม่หลังแก้ไข</p>':'')+'</section>';
+ return '<section class="response-status-box" role="status"><h3>สถานะการส่งงาน</h3><p class="response-status-title">'+esc(title)+'</p>'+approved+(canReopen?'<p class="response-status-meta">ยังแก้ไขได้ก่อนตรวจรับ กด “แก้ไขคำตอบ” เพื่อกลับเป็นแบบร่าง และส่งตรวจใหม่หลังแก้ไข</p>':'')+'</section>';
 }
 async function loadCategoryNames(){const {data,error}=await QA.client.from('qa_settings').select('code,name').eq('setting_type','CATEGORY').range(0,999);if(error)throw error;categoryNames=new Map((data||[]).map(x=>[String(x.code),String(x.name||'')]));}
 function categoryName(code,other=''){const key=String(code||'');return (categoryNames.get(key)||'ไม่พบชื่อประเภทปัญหา')+(String(other).trim()?': '+String(other).trim():'');}
@@ -176,7 +176,12 @@ async function selfAction(issueId,action,button,assignment,fields={}){
  button.disabled=true;
  try{
   if(window.QAWork&&!await QAWork.flushAll())throw Error('ยังมีคอมเมนต์ที่บันทึกไม่สำเร็จ');
+  const {draftKey,editorKey}=button.closest('.department-panel')?.dataset||{};
+  const draft=responseDrafts.get(draftKey);
+  if(draft&&draft.version!==assignment.version)throw Error('VERSION_CONFLICT');
   const result=await rpc('qa_r16_self_response',{p_issue_id:issueId,p_action:action,p_expected_version:assignment?.version??null,p_data:fields});
+  if(draftKey)responseDrafts.delete(draftKey);
+  if(editorKey)editingResponses.delete(editorKey);
   await render({issueId,assignmentId:result?.assignment_id??assignment?.assignment_id,navigate:true});
   setNote(({START:'กรอกคำตอบในส่วนของผู้แจ้งได้เลย',SUBMIT:QA.profile.role==='department_admin'?'บันทึกคำตอบแล้ว':'ส่งให้หัวหน้าตรวจแล้ว',APPROVE:'อนุมัติคำตอบแล้ว',RETURN:'ส่งกลับให้ผู้แจ้งแก้ไขแล้ว'})[action]);
  }catch(error){setNote('บันทึกคำตอบไม่สำเร็จ: '+requestEditError(error),true);}
@@ -330,7 +335,7 @@ function captureDetailFocus(){
 }
 function guideDetail(context={}){
  const all=detail?.assignments||[],rights=a=>QAWorkflow.permissions(QA.profile,detail,a,{legacyLocked:a._legacyLocked===true});
- const actionable=all.filter(a=>QAWorkflow.notices(QA.profile,detail,[a]).some(n=>n.action));
+ const actionable=all.filter(a=>rights(a).canReopenResponse||QAWorkflow.notices(QA.profile,detail,[a]).some(n=>n.action));
  const pending=all.filter(a=>{const q=rights(a);return q.canResolveUnrelated||q.canFinalReview||q.canApprove;});
  const hashIssue=QAStatus.issueFromHash(location.hash);
  const initial=!context.action&&!context.navigate&&!context.issueId&&!context.assignmentId;
@@ -346,7 +351,7 @@ function guideDetail(context={}){
  if(['APPROVE','RETURN','REQUESTER_PASS','UNRELATED_CONFIRM'].includes(context.action)&&pending.length){assignment=pending[0];issueId=assignment.issues?.[0]?.issue_id;}
  if(!assignment&&issueId)assignment=candidates.find(a=>(a.issues||[]).some(i=>String(i.issue_id)===String(issueId))&&(!trackerDepartment||a.department_code===trackerDepartment));
  if(!assignment&&trackerDepartment)assignment=candidates.find(a=>a.department_code===trackerDepartment);
- if(!assignment)assignment=pending[0]||candidates.find(a=>rights(a).canEdit)||candidates.find(a=>rights(a).canAccept);
+ if(!assignment)assignment=pending[0]||candidates.find(a=>rights(a).canEdit||rights(a).canReopenResponse)||candidates.find(a=>rights(a).canAccept);
  if(!assignment)return;
  const folds=[...document.querySelectorAll('.issue-disclosure')];
  const applies=f=>f.dataset.assignmentIds.split(',').includes(String(assignment.assignment_id));
@@ -371,7 +376,7 @@ function guideDetail(context={}){
  target.classList.add('workflow-focus');target.dataset.assignment=assignment.assignment_id;target.tabIndex=-1;
  const hint=document.createElement('p');hint.className='workflow-focus-hint';hint.setAttribute('role','status');
  hint.textContent=unrelated?'รอคุณพิจารณาแผนกรับผิดชอบ':review?(q.canFinalReview?'รอคุณตรวจสอบรายละเอียดและไฟล์แนบ แล้วเลือกผลตรวจด้านล่าง':'รอคุณตรวจสอบรายละเอียดและไฟล์แนบ แล้วเลือกอนุมัติหรือส่งกลับด้านล่าง'):
-  q.canAccept?'รับงานของแผนก '+assignment.department_code+' ได้ที่นี่':q.canEdit?(context.action==='SAVE_DRAFT'?'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งงาน กดส่งด้านล่างเมื่อพร้อม':'กรอกข้อมูลการดำเนินงานและแนบไฟล์ได้ที่นี่'):'ผลการดำเนินการล่าสุดของแผนก '+assignment.department_code;
+  q.canAccept?'รับงานของแผนก '+assignment.department_code+' ได้ที่นี่':q.canEdit?(context.action==='SAVE_DRAFT'?'บันทึกคำตอบข้อนี้แล้ว':'กดแก้ไขคำตอบในปัญหาที่ต้องการ'):'ผลการดำเนินการล่าสุดของแผนก '+assignment.department_code;
  if(!rollbackNote&&!returnResult&&!handoffResult)target.prepend(hint);
  target.focus?.({preventScroll:true});
  target.scrollIntoView?.({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'start'});
@@ -562,7 +567,8 @@ async function render(requestedFocus={}){
  // may still reside in the current assignment. Preserve it until audited repair SQL runs.
  const hasLegacyUnarchivedFailure=!a.self_response&&a.status==='IN_PROGRESS'&&!!String(a.requester_review_reason||'').trim()&&!a.approval_requested_at&&priorRounds.length===0;
  a._legacyLocked=hasLegacyUnarchivedFailure;
- const canEditCurrent=responseEditable&&!hasLegacyUnarchivedFailure&&!(priorRounds.length&&!mediaRoundReady);
+ const canEditCurrent=responseEditable&&!hasLegacyUnarchivedFailure;
+ const canEditResponseMedia=canEditCurrent&&!a.self_response&&(!priorRounds.length||mediaRoundReady);
  const afterRejection=priorRounds.length>0&&a.status==='IN_PROGRESS'&&!a.approval_requested_at;
  const hasCurrentResponse=['receiver_problem_detail','problem_analysis','corrective_action','preventive_action'].some(k=>String(a[k]||'').trim())||media.some(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id&&Number(m.response_round||1)===roundNumber);
  const hideEmptyRework=afterRejection&&!canEditCurrent&&!hasCurrentResponse;
@@ -572,30 +578,30 @@ async function render(requestedFocus={}){
  // Files attached in earlier rounds are view-only on rework; historical text is immutable in the DB.
  const systemAcceptNote=String(a.system_accept_comment||'').trim();
  const systemAcceptHtml=systemAcceptNote?'<aside class="system-accept-note"><h3>หมายเหตุจาก System Admin (รับงานแทน)</h3><p>'+esc(systemAcceptNote)+'</p></aside>':'';
- const responseMedia=showResponse?(priorRounds.length&&!mediaRoundReady?'<p class="action-note">ยังแยกไฟล์แนบตามรอบไม่ได้ ต้องติดตั้งส่วน Supabase ให้ครบก่อนเริ่มรอบใหม่</p>':mediaFor([],a.assignment_id,canEditCurrent&&!a.self_response,roundNumber)):'';
+ const responseMedia=showResponse?(priorRounds.length&&!mediaRoundReady?'<p class="action-note">ยังแยกไฟล์แนบตามรอบไม่ได้ ต้องติดตั้งส่วน Supabase ให้ครบก่อนเริ่มรอบใหม่</p>':mediaFor([],a.assignment_id,canEditResponseMedia,roundNumber)):'';
  const issueNumbers=(a.issues||[]).map(i=>String(i.issue_number)).join(', ');
  const sharedResponse=(a.issues||[]).length>1;
- el.innerHTML=`<h3 class="response-title">การดำเนินงาน — ${esc(assignmentName(a))} · ปัญหา ${esc(issueNumbers)} <span class="badge">${esc(assignmentStatus(a))}</span></h3>${sharedResponse&&showResponse?'<p class="shared-response-note">คำตอบรวมของแผนกสำหรับปัญหา '+esc(issueNumbers)+' · คำตอบนี้ใช้ร่วมกันทุกข้อที่ระบุ</p>':''}
+ el.innerHTML=`<h3 class="response-title">การดำเนินงาน — ${esc(assignmentName(a))} · ปัญหา ${esc(issueNumbers)} <span class="badge">${esc(assignmentStatus(a))}</span></h3>
  ${systemAcceptHtml}
  ${showResponse?(hideEmptyRework?`${earlier}${oldDataNotice}<p class="requester-return-result" role="status"><strong>ตรวจสอบไม่ผ่าน — ส่งกลับแก้ไข</strong><span>${esc(rejectedReason||'รอแผนกดำเนินการแก้ไข')}</span></p><div class="no-print actions"></div>`:`${earlier}${oldDataNotice}${priorRounds.length?'<h3>รายละเอียดการแก้ไขครั้งที่ '+roundNumber+'</h3>':''}${afterRejection?'<p class="rework-reminder">ส่งกลับแก้ไข · ตรวจคำตอบและส่งตรวจอีกครั้งเมื่อแก้ไขเสร็จ</p>':''}<p class="response-responsible"><b>ผู้รับผิดชอบ:</b> ${esc(a.responsible_name||a.responsible_user||'ยังไม่รับงาน')}</p>
  ${!detail.request_due_date&&a.due_date?`<p class="response-due-row"><b>กำหนดเสร็จ:</b> ${esc(formatRequestDate(a.due_date))}</p>`:''}
- <div class="response-fields-grid"><label class="field response-field-card" data-field-step="1">รายละเอียดปัญหา/ข้อบกพร่อง<textarea class="recv" ${!canEditCurrent?'disabled':''}>${esc(a.receiver_problem_detail||'')}</textarea></label>
+ <p class="prior-shared-answer muted" hidden>คำตอบเดิมที่แผนกเคยบันทึกรวมหลายปัญหา</p><div class="response-fields-grid"><label class="field response-field-card" data-field-step="1">รายละเอียดปัญหา/ข้อบกพร่อง<textarea class="recv" ${!canEditCurrent?'disabled':''}>${esc(a.receiver_problem_detail||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="2">วิเคราะห์สาเหตุ<textarea class="analysis" ${!canEditCurrent?'disabled':''}>${esc(a.problem_analysis||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="3">การแก้ปัญหา<textarea class="fix" ${!canEditCurrent?'disabled':''}>${esc(a.corrective_action||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="4">การป้องกัน<textarea class="prevent" ${!canEditCurrent?'disabled':''}>${esc(a.preventive_action||'')}</textarea></label></div>
  ${responseMedia?'<h3>ไฟล์แนบฝ่ายรับเรื่อง</h3>':''}<div class="current-response-media" ${responseMedia?'':'hidden'}>${responseMedia}</div>
  
- ${canEditCurrent&&!a.self_response?'<div class="response-picker no-print"></div><p class="response-draft-state no-print" role="status" aria-live="polite"></p>':''}
+ ${canEditResponseMedia?'<div class="response-picker no-print"></div>':''}${canEditCurrent&&!a.self_response?'<p class="response-draft-state no-print" role="status" aria-live="polite"></p>':''}
  <div class="no-print actions"></div>
  ${a.self_response?(a.requester_review_reason?'<p class="qa-self-response-reason"><b>เหตุผลที่ส่งกลับ:</b> '+esc(a.requester_review_reason)+'</p>':''):responseStatus(a,rights.canReopenResponse)}`) : ''}${!showResponse?'<p class="operation-waiting">รอการรับเรื่อง/ดำเนินงาน</p><div class="no-print actions"></div>':''}`;
  if(a.unrelated_requested_at&&a.status!=='CANCELLED'){const note=document.createElement('p');note.className='shared-response-note';note.textContent='รอพิจารณาฝ่ายรับเรื่อง: '+(a.unrelated_reason||'แจ้งว่าไม่เกี่ยวข้อง');el.prepend(note);}
  const actions=el.querySelector('.actions');
- function btn(text,action,color='secondary'){const b=document.createElement('button');b.textContent=text;b.className=color;b.onclick=()=>act(a,action,el);actions.append(b);}
+ function btn(text,action,color='secondary'){const b=document.createElement('button');b.type='button';b.textContent=text;b.className=color;b.dataset.responseAction=action;b.onclick=()=>act(a,action,el);actions.append(b);}
  if(a.self_response){
   const issueId=a.issues[0].issue_id;
   const selfButton=(text,action,values)=>{
    const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=text;
-   b.onclick=()=>{const data=values?.();if(data!==false)void selfAction(issueId,action,b,a,data);};
+   b.dataset.responseAction=action;b.onclick=()=>{const data=values?.();if(data!==false)void selfAction(issueId,action,b,a,data);};
    actions.append(b);
   };
   if(canEditCurrent)selfButton(QA.profile.role==='department_admin'?'บันทึกคำตอบ':'ส่งให้หัวหน้าตรวจ','SUBMIT',()=>{
@@ -614,8 +620,12 @@ async function render(requestedFocus={}){
   }
  }else{
  if(rights.canAccept)btn('รับงาน','ACCEPT');
- if(canEditCurrent){btn('บันทึกแบบร่าง','SAVE_DRAFT');if(rights.canHeadSend)btn('ส่งงาน','HEAD_SEND');if(rights.canRequestApproval)btn('ส่งให้หัวหน้าตรวจสอบ','REQUEST_APPROVAL');}
- if(rights.canReopenResponse)btn('แก้ไขรายละเอียด','REOPEN_RESPONSE');
+ if(canEditCurrent){
+  btn('บันทึกคำตอบ','SAVE_DRAFT');
+  if(rights.canHeadSend)btn(sharedResponse?'ส่งงานของแผนก':'ส่งงาน','HEAD_SEND');
+  if(rights.canRequestApproval)btn(sharedResponse?'ส่งคำตอบของแผนกให้หัวหน้าตรวจ':'ส่งให้หัวหน้าตรวจสอบ','REQUEST_APPROVAL');
+ }
+ if(rights.canReopenResponse)btn('แก้ไขคำตอบ','REOPEN_RESPONSE');
  if(rights.canApprove){btn('อนุมัติและส่งงาน','APPROVE');btn('ส่งกลับให้แก้ไข','RETURN','danger');}
  if(isFinalReviewer){btn('ผ่าน','REQUESTER_PASS');btn('ไม่ผ่าน','REQUESTER_FAIL','danger');}
  // Direct forwarding replaces new unrelated-return requests. Existing pending cases remain resolvable.
@@ -639,22 +649,83 @@ async function render(requestedFocus={}){
   const input=[...el.querySelectorAll('.media-note-input')].find(x=>x.dataset.attachment===btnNote.dataset.attachment);
   if(!input)return;btnNote.disabled=true;try{await rpc('qa_v38_media_set_note',{p_attachment_id:btnNote.dataset.attachment,p_note:input.value});setNote('บันทึกหมายเหตุเรียบร้อย');}catch(e){setNote('บันทึกหมายเหตุไม่สำเร็จ: '+e.message,true)}finally{btnNote.disabled=false}
  });
- if(canEditCurrent&&!a.self_response){
-  const key=String(a.assignment_id)+':'+roundNumber;el.dataset.queueKey=key;
-  if(!responseQueues.has(key))responseQueues.set(key,[]);
-  const entries=responseQueues.get(key),registeredIds=new Set(media.map(m=>String(m.attachment_id)));
-  for(let i=entries.length-1;i>=0;i--)if(entries[i].attachmentId&&registeredIds.has(String(entries[i].attachmentId))&&entries[i].savedNote===(entries[i].note||''))entries.splice(i,1);
-  const saved=responseDrafts.get(key);if(saved&&saved.version===a.version)for(const [selector,value] of Object.entries(saved.values))el.querySelector(selector).value=value;
-  const state=el.querySelector('.response-draft-state');const sendTarget=rights.canHeadSend?'ส่งงาน':'ส่งให้หัวหน้าตรวจสอบ';
-  const dirty=()=>{responseDrafts.set(key,{version:a.version,values:Object.fromEntries(['.recv','.analysis','.fix','.prevent'].map(q=>[q,el.querySelector(q).value]))});state.textContent='มีการแก้ไขที่ยังไม่ได้บันทึกแบบร่าง และยังไม่ได้'+sendTarget;state.dataset.state='unsaved';const empty=el.querySelector('.current-response-media > p.muted');if(empty)empty.hidden=entries.length>0;};
-  const persisted=['receiver_problem_detail','problem_analysis','corrective_action','preventive_action','due_date'].some(k=>String(a[k]||'').trim())||media.some(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id&&Number(m.response_round||1)===roundNumber);
-  state.textContent=persisted?'บันทึกแบบร่างแล้ว — ยังไม่ได้'+sendTarget:'ยังไม่มีแบบร่างที่บันทึก — กรอกข้อมูลแล้วกดบันทึกแบบร่าง หรือ'+sendTarget+'ได้เลย';state.dataset.state=persisted?'draft':'empty';
-  for(const field of el.querySelectorAll('.recv,.analysis,.fix,.prevent'))field.addEventListener('input',dirty);
-  const currentFiles=media.filter(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id&&Number(m.response_round||1)===roundNumber);
-  activePickers.push(QAMediaPicker.mount(el.querySelector('.response-picker'),{entries,existing:()=>({images:currentFiles.filter(m=>m.kind==='IMAGE').length,videos:currentFiles.filter(m=>m.kind==='VIDEO').length}),onChange:()=>{dirty();if($('feedback').textContent===QAMediaPicker.preparingMessage&&!activePickers.some(p=>p.isPreparing()))setNote('');},onError:message=>setNote(message,true)}));
-  if(saved&&saved.version===a.version||entries.length)dirty();
+ if(el.querySelector('.response-fields-grid')){
+  const fields=new Map(Object.entries({'.analysis':'problem_analysis','.fix':'corrective_action','.prevent':'preventive_action'}));
+  const editors=new Map(),outputs=new Map();
+  for(const [selector] of fields){
+   const input=el.querySelector(selector),output=document.createElement('div');
+   output.className='read-text';input.after(output);
+   editors.set(selector,input);outputs.set(selector,output);
+  }
+  const state=el.querySelector('.response-draft-state');
+  const legacy=el.querySelector('.prior-shared-answer');
+  const picker=el.querySelector('.response-picker');
+  const editButton=document.createElement('button');
+  editButton.type='button';editButton.className='secondary';editButton.textContent='แก้ไขคำตอบ';
+  if(canEditCurrent)actions.prepend(editButton);
+  const editActions=[...actions.querySelectorAll('[data-response-action]')].filter(button=>
+   ['SAVE_DRAFT','HEAD_SEND','REQUEST_APPROVAL','SUBMIT'].includes(button.dataset.responseAction));
+  function showEditor(on){
+   for(const [selector,input] of editors){
+    input.hidden=!on;outputs.get(selector).hidden=on;
+   }
+   for(const button of editActions)button.hidden=!on&&['SAVE_DRAFT','SUBMIT'].includes(button.dataset.responseAction);
+   editButton.hidden=on;
+   if(state)state.hidden=!on;
+   if(picker)picker.hidden=!on;
+  }
+  const key=String(a.assignment_id)+':'+roundNumber;
+  if(canEditResponseMedia){
+   el.dataset.queueKey=key;
+   if(!responseQueues.has(key))responseQueues.set(key,[]);
+   const entries=responseQueues.get(key),registeredIds=new Set(media.map(m=>String(m.attachment_id)));
+   for(let index=entries.length-1;index>=0;index--){
+    if(entries[index].attachmentId&&registeredIds.has(String(entries[index].attachmentId))
+      &&entries[index].savedNote===(entries[index].note||''))entries.splice(index,1);
+   }
+   const currentFiles=media.filter(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id&&Number(m.response_round||1)===roundNumber);
+   activePickers.push(QAMediaPicker.mount(picker,{entries,existing:()=>({
+    images:currentFiles.filter(m=>m.kind==='IMAGE').length,videos:currentFiles.filter(m=>m.kind==='VIDEO').length
+   }),onChange:()=>{
+    if($('feedback').textContent===QAMediaPicker.preparingMessage&&!activePickers.some(p=>p.isPreparing()))setNote('');
+   },onError:message=>setNote(message,true)}));
+  }
+  const dirty=()=>{
+   responseDrafts.set(el.dataset.draftKey,{version:a.version,values:Object.fromEntries([...editors].map(([selector,input])=>[selector,input.value]))});
+   if(state){state.textContent='มีคำตอบที่ยังไม่ได้บันทึก';state.dataset.state='unsaved';}
+  };
+  if(canEditCurrent){
+   for(const input of editors.values())input.addEventListener('input',dirty);
+   editButton.onclick=()=>{
+    editingResponses.add(el.dataset.editorKey);
+    showEditor(true);editors.get('.analysis').focus();
+   };
+  }
+  el._mountIssue=issue=>{
+   const issueId=String(issue.issue_id);
+   el.dataset.issueId=issueId;
+   el.dataset.draftKey=key+':'+issueId;
+   el.dataset.editorKey=String(a.assignment_id)+':'+issueId;
+   const saved=responseDrafts.get(el.dataset.draftKey);
+   const current=issueResponse(a,issueId);
+   let anyAnswer=false;
+   for(const [selector,field] of fields){
+    const value=String(current.values[field]||'');
+    anyAnswer ||= Boolean(value.trim());
+    const input=editors.get(selector);
+    input.value=saved?.values[selector]??value;
+    input.readOnly=Boolean(saved&&saved.version!==a.version);
+    outputs.get(selector).textContent=value||'—';
+   }
+   legacy.hidden=!current.shared||!anyAnswer;
+   if(state){
+    state.textContent=saved&&saved.version!==a.version?'ใบงานเปลี่ยนระหว่างแก้ไข คัดลอกข้อความฉบับร่างไว้ก่อนเปิดข้อมูลล่าสุด':
+     saved?'มีคำตอบที่ยังไม่ได้บันทึก':anyAnswer?'คำตอบที่บันทึกไว้':'ยังไม่มีคำตอบที่บันทึก';
+    state.dataset.state=saved?'unsaved':anyAnswer?'draft':'empty';
+   }
+   showEditor(canEditCurrent&&(Boolean(saved)||editingResponses.has(el.dataset.editorKey)));
+  };
  }
- if(!canEditCurrent){for(const sel of ['.recv','.analysis','.fix','.prevent']){const textarea=el.querySelector(sel);if(!textarea)continue;const plain=document.createElement('div');plain.className='read-text';plain.textContent=textarea.value||'-';textarea.replaceWith(plain)}}
  const group=[...issueHost.querySelectorAll('.issue-department-group')].find(g=>g.dataset.assignment===String(a.assignment_id));
  // A single-issue assignment has an unambiguous mapping. A multi-issue
  // assignment retains one clearly labelled shared response instead of duplicating it.
@@ -666,7 +737,12 @@ async function render(requestedFocus={}){
  organizeDetailPanels(issueSheet,issueHost,focusContext.departmentOpen,reasons);
  appendCatalogUnassigned(list,unassigned);
  appendDamageTotal(unassigned.length?list.lastElementChild:issueSheet,loaded[7]);
- if(!catalogOnly)QAWork.mount({detail,jobId,notes:loaded[5].value,root:issueSheet,media,getUrl,rpc,note:setNote,render,queueEvents:queueRequestEvents,sendEvents:sendRequestLines,complete:returnHome,saveDraft:async(a,panel)=>{if(activePickers.some(p=>p.isPreparing()))throw Error(QAMediaPicker.preparingMessage);const values={receiver_problem_detail:a.receiver_problem_detail||'',problem_analysis:panel.querySelector('.analysis').value,corrective_action:panel.querySelector('.fix').value,preventive_action:panel.querySelector('.prevent').value};const r=await rpc('qa_vnext_assignment_action',{p_assignment_id:a.assignment_id,p_action:'SAVE_DRAFT',p_expected_version:a.version,p_data:values});a.version=Number(r.version);Object.assign(a,values);await uploadResponse(a.assignment_id,responseQueues.get(panel.dataset.queueKey)||[]);responseDrafts.delete(panel.dataset.queueKey);responseQueues.delete(panel.dataset.queueKey);}});renderTracker(detail);
+ if(!catalogOnly)QAWork.mount({detail,jobId,notes:loaded[5].value,root:issueSheet,media,getUrl,rpc,note:setNote,render,queueEvents:queueRequestEvents,sendEvents:sendRequestLines,complete:returnHome,saveDraft:async(a,panel)=>{
+  const queued=responseQueues.get(panel.dataset.queueKey)||[];
+  if(responseDrafts.has(panel.dataset.draftKey))await saveIssueDraft(a,panel);
+  if(queued.length)await uploadResponse(a.assignment_id,queued);
+  responseQueues.delete(panel.dataset.queueKey);
+ }});renderTracker(detail);
  if(!catalogOnly)renderHistory(loaded[4]);
  detailState('ready');
  const browseIssue=fromAllJobs&&!requestedFocus.action&&QAStatus.issueFromHash(location.hash);
@@ -804,7 +880,7 @@ async function flushDamageDrafts(){
  return saved.every(Boolean);
 }
 window.addEventListener('beforeunload',event=>{
- if([...damageDrafts.values()].some(draft=>draft.unsaved())){
+ if(responseDrafts.size||[...responseQueues.values()].some(queue=>queue.length)||[...damageDrafts.values()].some(draft=>draft.unsaved())){
   event.preventDefault();
   event.returnValue='';
  }
@@ -923,7 +999,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
     const sources=group._sourceDisclosure;group._sourceParent.prepend(sources);if(sources?.tagName==='DETAILS')sources.open=false;panelBank.append(group);
    }
    const host=body.querySelector('.issue-operation-host');
-   for(const a of related){const group=groups.get(String(a.assignment_id));if(!group)continue;const card=sourceCards.get(String(a.assignment_id)+':'+String(i.issue_id));if(card){if(compactAdmin){const duplicate=related.indexOf(a)>0;for(const n of card.children)if(n.matches('b,.media,.muted'))n.hidden=duplicate;group._sourceDisclosure.hidden=true;group.querySelector('.operation-department-heading').hidden=related.length===1;card.classList.toggle('admin-duplicate-source',duplicate);}
+   for(const a of related){const group=groups.get(String(a.assignment_id));if(!group)continue;group.querySelector('.department-panel')?._mountIssue?.(i);const card=sourceCards.get(String(a.assignment_id)+':'+String(i.issue_id));if(card){if(compactAdmin){const duplicate=related.indexOf(a)>0;for(const n of card.children)if(n.matches('b,.media,.muted'))n.hidden=duplicate;group._sourceDisclosure.hidden=true;group.querySelector('.operation-department-heading').hidden=related.length===1;card.classList.toggle('admin-duplicate-source',duplicate);}
    group._sourceDisclosure.querySelector('.source-issue-holder').append(card);}group.classList.toggle('admin-department-frame',compactAdmin&&related.length>1);const departmentFold=departmentFolds.get(String(a.assignment_id));if(departmentFold){departmentFold.append(group);}else if(!group._accepted)body.querySelector('.issue-source-before-work').append(group);else host.append(group);}
    const files=body.querySelector('.live-source-attachments');const first=related.length?sourceCards.get(String(related[0].assignment_id)+':'+String(i.issue_id)):null;if(files&&first&&first.querySelector('.media')){files.append(first);files.hidden=false;}for(const a of related){const group=groups.get(String(a.assignment_id));if(group){const legacyDue=group.querySelector('.response-due-row');if(legacyDue)legacyDue.hidden=Boolean(requesterDue);group._sourceDisclosure.hidden=true;group.classList.toggle('live-single-department',related.length===1);group.querySelector('.operation-department-heading').hidden=related.length===1||departmentFolds.has(String(a.assignment_id));}}
    const hasOperations=host.children.length>0;host.hidden=!hasOperations;body.querySelector('.issue-operations-title').hidden=true;
@@ -1146,13 +1222,57 @@ async function returnHome(action){
  if(!await QAWork.flushAll()){setNote(returnWarning='ทำรายการสำเร็จแล้ว — ยังมีคอมเมนต์ที่บันทึกไม่สำเร็จ จึงคงหน้านี้ไว้',true);return false;}
  return QAReturn.home(action);
 }
+function issueResponse(assignment,issueId){
+ const parts=assignment.issue_response_parts;
+ if(!parts)return {values:assignment,shared:(assignment.issues||[]).length>1};
+ if(parts.answers?.[issueId])return {values:parts.answers[issueId],shared:false};
+ const usesBase=parts.base_ids?.includes(issueId);
+ return {values:usesBase?parts.base:{},shared:usesBase&&parts.base_ids.length>1};
+}
+async function saveIssueDraft(assignment,el){
+ const {issueId,draftKey}=el.dataset;
+ const draft=responseDrafts.get(draftKey);
+ const expected=assignment.version;
+ if(draft&&draft.version!==expected)throw new Error('VERSION_CONFLICT');
+ const data={
+  problem_analysis:el.querySelector('.analysis').value,
+  corrective_action:el.querySelector('.fix').value,
+  preventive_action:el.querySelector('.prevent').value
+ };
+ const saved=await rpc('qa_save_issue_response_v1',{
+  p_assignment_id:assignment.assignment_id,p_issue_id:issueId,p_expected_version:expected,p_data:data
+ });
+ const version=Number(saved.version);
+ if(!Number.isInteger(version)||version<=expected)throw new Error('INVALID_SAVED_VERSION');
+ assignment.version=version;
+ for(const [key,otherDraft] of responseDrafts){
+  if(key.startsWith(String(assignment.assignment_id)+':')&&otherDraft.version===expected)otherDraft.version=version;
+ }
+ const check=await rpc('qa_vnext_job_detail',{p_job_id:jobId});
+ const stored=(check.assignments||[]).find(row=>String(row.assignment_id)===String(assignment.assignment_id));
+ if(!stored||Number(stored.version)!==version)throw new Error('VERSION_CONFLICT');
+ const storedValues=issueResponse(stored,issueId).values;
+ if(Object.entries(data).some(([field,value])=>String(storedValues[field]??'')!==value.replace(/^ +| +(?![\s\S])/g,''))){
+  throw new Error('ตรวจสอบคำตอบที่บันทึกไม่สำเร็จ ข้อความที่กรอกยังอยู่');
+ }
+ Object.assign(assignment,stored);
+ responseDrafts.delete(draftKey);
+ return saved;
+}
 const pendingAssignmentActions=new Set();
+const draftActions=['SAVE_DRAFT','REQUEST_APPROVAL','HEAD_SEND'];
+const submitActions=['REQUEST_APPROVAL','HEAD_SEND'];
 async function act(a,action,el){
  if(pendingAssignmentActions.has(a.assignment_id))return;
+ const {issueId,editorKey,draftKey,queueKey}=el.dataset;
  if(!await QAWork.flushAll()){setNote('ยังมีคอมเมนต์ที่บันทึกไม่สำเร็จ',true);return;}
+ if(pendingAssignmentActions.has(a.assignment_id)||el.dataset.issueId!==issueId)return;
  if(activePickers.some(p=>p.isPreparing())){setNote(QAMediaPicker.preparingMessage);return;}
  if(!QAWorkflow.allowed(action,QA.profile,detail,a,{legacyLocked:a._legacyLocked===true})){setNote('บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้ในสถานะปัจจุบัน',true);return;}
- let data={};if(['SAVE_DRAFT','REQUEST_APPROVAL','HEAD_SEND'].includes(action)){data={receiver_problem_detail:a.receiver_problem_detail||'',problem_analysis:el.querySelector('.analysis').value,corrective_action:el.querySelector('.fix').value,preventive_action:el.querySelector('.prevent').value};}
+ if(submitActions.includes(action)&&[...responseDrafts.keys()].some(key=>key.startsWith(String(a.assignment_id)+':')&&key!==draftKey)){
+  setNote('มีคำตอบข้ออื่นที่ยังไม่ได้บันทึก กรุณาบันทึกแต่ละข้อก่อนส่งงาน',true);return;
+ }
+ let data={};
  if(action==='UNRELATED_REQUEST'){const reason=prompt('แจ้งไม่เกี่ยวข้องกับแผนก '+a.department_code+' ก่อนรับงาน\nครอบคลุมปัญหา '+a.issues.map(i=>i.issue_number).join(', ')+' ที่แผนกนี้ได้รับ\nระบุเหตุผลเพื่อส่งให้หัวหน้าฝ่ายผู้แจ้งพิจารณา');if(!reason?.trim())return;data={reason:reason.trim()};}
  if(action==='UNRELATED_CONFIRM'&&!confirm('ยืนยันว่าแผนก '+a.department_code+' ไม่เกี่ยวข้องกับปัญหา '+a.issues.map(i=>i.issue_number).join(', ')+' ทั้งหมดที่แผนกนี้ได้รับ?\nจะยกเลิกเฉพาะการมอบหมายให้แผนกนี้ แผนกอื่นคงเดิม'))return;
  if(['REQUESTER_PASS','REQUESTER_FAIL'].includes(action)){const note=el.querySelector('.live-final-review-comment')?.value.trim()||'';if(action==='REQUESTER_FAIL'&&!note){setNote('กรุณาระบุความคิดเห็นก่อนตรวจรับไม่ผ่าน',true);return;}data={reason:note};}
@@ -1163,26 +1283,21 @@ async function act(a,action,el){
  const buttons=[...(actionBar?.querySelectorAll('button')||[])];
  pendingAssignmentActions.add(a.assignment_id);el.inert=true;
  buttons.forEach(b=>{b.disabled=true;b.setAttribute('aria-busy','true');b.dataset.originalText=b.textContent;});
- const pressed=buttons.find(b=>b.dataset.originalText===({HEAD_SEND:'ส่งงาน',REQUEST_APPROVAL:'ส่งให้หัวหน้าตรวจสอบ',APPROVE:'อนุมัติและส่งงาน'}[action]||''));
+ const pressed=buttons.find(b=>b.dataset.responseAction===action);
  if(pressed)pressed.textContent='กำลังบันทึก...';
- try{setNote('กำลังบันทึก...');let expected=a.version;let result;
- if(['SAVE_DRAFT','REQUEST_APPROVAL','HEAD_SEND'].includes(action)){
-   if(!Object.prototype.hasOwnProperty.call(a,'preventive_action'))throw new Error('ยังไม่ได้อัปเดตส่วนบันทึกการป้องกัน กรุณารัน SQL ในชุดอัปเดตนี้ก่อน ข้อความที่กรอกยังคงอยู่');
-   const saved=await rpc('qa_vnext_assignment_action',{p_assignment_id:a.assignment_id,p_action:'SAVE_DRAFT',p_expected_version:expected,p_data:data});
-   expected=Number(saved.version);if(!Number.isInteger(expected)||expected<1)throw new Error('INVALID_SAVED_VERSION');a.version=expected;
-   const draft=responseDrafts.get(el.dataset.queueKey);if(draft)draft.version=expected;
-   const state=el.querySelector('.response-draft-state');if(state){state.textContent='บันทึกข้อความแบบร่างแล้ว กำลังตรวจไฟล์แนบ — ยังไม่ได้ส่ง';state.dataset.state='draft';}
-   const check=await rpc('qa_vnext_job_detail',{p_job_id:jobId});
-   const stored=(check.assignments||[]).find(row=>String(row.assignment_id)===String(a.assignment_id));
-   if(!stored||!Object.prototype.hasOwnProperty.call(stored,'preventive_action')||String(stored.preventive_action??'')!==String(data.preventive_action??'').replace(/^ +| +(?![\s\S])/g,''))throw new Error('ตรวจสอบการบันทึกการป้องกันไม่สำเร็จ ยังไม่ได้ส่งงาน ข้อความที่กรอกยังคงอยู่ กรุณาตรวจ SQL แล้วกดบันทึกอีกครั้ง');
-   await uploadResponse(a.assignment_id,responseQueues.get(el.dataset.queueKey)||[]);
-   if(action==='SAVE_DRAFT')result=saved;
+ try{setNote('กำลังบันทึก...');let expected=a.version;
+ if(draftActions.includes(action)){
+  if(responseDrafts.has(draftKey))await saveIssueDraft(a,el);
+  expected=a.version;
+  await uploadResponse(a.assignment_id,responseQueues.get(queueKey)||[]);
+  responseQueues.delete(queueKey);
  }
- if(['REQUESTER_PASS','REQUESTER_FAIL'].includes(action))result=await rpc('qa_workflow_review_v1',{p_assignment_id:a.assignment_id,p_action:action,p_expected_version:expected,p_comment:data.reason||''});
- else if(action!=='SAVE_DRAFT')result=await rpc('qa_vnext_assignment_action',{p_assignment_id:a.assignment_id,p_action:action,p_expected_version:expected,p_data:['REQUEST_APPROVAL','HEAD_SEND'].includes(action)?{}:data});
- if(el.dataset.queueKey){responseDrafts.delete(el.dataset.queueKey);responseQueues.delete(el.dataset.queueKey);}
+ if(['REQUESTER_PASS','REQUESTER_FAIL'].includes(action))await rpc('qa_workflow_review_v1',{p_assignment_id:a.assignment_id,p_action:action,p_expected_version:expected,p_comment:data.reason||''});
+ else if(action!=='SAVE_DRAFT')await rpc('qa_vnext_assignment_action',{p_assignment_id:a.assignment_id,p_action:action,p_expected_version:expected,p_data:data});
+ if(action==='REOPEN_RESPONSE')editingResponses.add(editorKey);
+ else if(draftActions.includes(action))editingResponses.delete(editorKey);
  if(await returnHome(action))return;
- if(!returnWarning)setNote(action==='REOPEN_RESPONSE'?'เปิดแก้ไขแล้ว — แก้ข้อมูลและส่งตรวจใหม่':action==='SAVE_DRAFT'?(QAWorkflow.permissions(QA.profile,detail,a).canHeadSend?'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งงาน':'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งหัวหน้าตรวจสอบ'):['REQUEST_APPROVAL','HEAD_SEND'].includes(action)?'ส่งงานสำเร็จ':'บันทึกสำเร็จ');await render({assignmentId:a.assignment_id,action});
+ if(!returnWarning)setNote(action==='REOPEN_RESPONSE'?'เปิดแก้ไขแล้ว — แก้ข้อมูลและส่งตรวจใหม่':action==='SAVE_DRAFT'?(QAWorkflow.permissions(QA.profile,detail,a).canHeadSend?'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งงาน':'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งหัวหน้าตรวจสอบ'):['REQUEST_APPROVAL','HEAD_SEND'].includes(action)?'ส่งงานสำเร็จ':'บันทึกสำเร็จ');await render({issueId,assignmentId:a.assignment_id,action});
  }catch(e){
   if(String(e.message||e).includes('VERSION_CONFLICT')){setNote('ข้อมูลใบงานถูกอัปเดตระหว่างเปิดหน้านี้ ยังไม่ได้ส่งงาน ข้อความที่กรอกยังอยู่ กรุณาคัดลอกไว้ก่อนเปิดข้อมูลล่าสุดแล้วส่งใหม่',true);}
   else{const state=el.querySelector('.response-draft-state');if(state&&['SAVE_DRAFT','REQUEST_APPROVAL','HEAD_SEND'].includes(action)){state.textContent='บันทึก/ส่งงานยังไม่ครบ — ตรวจข้อความแจ้งข้อผิดพลาดแล้วกดอีกครั้ง ยังไม่ได้ส่ง';state.dataset.state='unsaved';}setNote('ไม่สามารถบันทึกได้: '+e.message,true);}
