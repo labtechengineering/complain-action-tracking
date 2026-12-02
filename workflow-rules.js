@@ -24,8 +24,10 @@ function permissions(p,j,a,{hasResponseFiles=false,legacyLocked=false}={}){
  const responsible=!!p.user_id&&String(a.responsible_user??a.responsibleUser??'')===String(p.user_id);
  const owner=j.is_requester===true||j.isRequester===true||!!p.user_id&&String(j.created_by??j.createdBy??'')===String(p.user_id);
  const s=state(a),unrelated=!!value(a,'unrelated_requested_at','unrelatedRequestedAt');
- const canEdit=active&&(own||system)&&responsible&&s==='IN_PROGRESS'&&!requested(a)&&!unrelated&&!legacyLocked;
- const canReopenResponse=active&&(own||system)&&responsible&&!unrelated&&!legacyLocked&&((s==='IN_PROGRESS'&&requested(a)&&!approved(a))||s==='WAITING_REVIEW');
+ const hasOwner=Boolean(value(a,'responsible_user','responsibleUser'));
+ const responseEditor=hasOwner&&(system||(own&&(responsible||role==='department_admin')));
+ const canEdit=responseEditor&&s==='IN_PROGRESS'&&!requested(a)&&!unrelated&&!legacyLocked;
+ const canReopenResponse=responseEditor&&!unrelated&&!legacyLocked&&((s==='IN_PROGRESS'&&requested(a)&&!approved(a))||s==='WAITING_REVIEW');
  const canHeadReview=role==='department_admin'&&own&&s==='IN_PROGRESS'&&requested(a)&&!approved(a)&&!unrelated;
  const canFinalReview=((role==='department_admin'&&origin)||(system&&norm(j.from_department??j.fromDepartment)==='system'))&&s==='WAITING_REVIEW'&&approved(a);
  let rollbackTarget=system?({IN_PROGRESS:'OPEN',WAITING_REVIEW:'IN_PROGRESS',REWORK:'WAITING_REVIEW',CLOSED:'WAITING_REVIEW',CANCELLED:'OPEN'})[s]||null:null;
@@ -50,7 +52,7 @@ function notices(p,j,assignments){
   const rework=s==='IN_PROGRESS'&&!requested(a)&&!!value(a,'needs_rework','needsRework');
   const returned=s==='IN_PROGRESS'&&!requested(a)&&!!a.returnedFromHead;
   if(rework||returned){if(q.own)add('rework',returned?'หัวหน้าส่งกลับแก้ไข':'ส่งกลับแก้ไข',q.responsible);else if(q.origin)add('rework_wait','รอแผนกแก้ไข');}
-  else if(q.canEdit&&!q.system)add('work','รอคุณดำเนินการ',true);
+  else if(q.canEdit&&!q.system&&q.responsible)add('work','รอคุณดำเนินการ',true);
   const unrelated=!!value(a,'unrelated_requested_at','unrelatedRequestedAt');
   if(unrelated&&s!=='CANCELLED'){if(q.canResolveUnrelated)add('review','รอคุณตรวจสอบ',true);else if(q.origin||q.own||q.system)add('unrelated_wait','รอหัวหน้าฝ่ายผู้แจ้งพิจารณา');}
 

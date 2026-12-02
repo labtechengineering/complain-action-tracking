@@ -568,7 +568,7 @@ async function render(requestedFocus={}){
  const hasLegacyUnarchivedFailure=!a.self_response&&a.status==='IN_PROGRESS'&&!!String(a.requester_review_reason||'').trim()&&!a.approval_requested_at&&priorRounds.length===0;
  a._legacyLocked=hasLegacyUnarchivedFailure;
  const canEditCurrent=responseEditable&&!hasLegacyUnarchivedFailure;
- const canEditResponseMedia=canEditCurrent&&!a.self_response&&(!priorRounds.length||mediaRoundReady);
+ const canEditResponseMedia=canEditCurrent&&isResponsible&&!a.self_response&&(!priorRounds.length||mediaRoundReady);
  const afterRejection=priorRounds.length>0&&a.status==='IN_PROGRESS'&&!a.approval_requested_at;
  const hasCurrentResponse=['receiver_problem_detail','problem_analysis','corrective_action','preventive_action'].some(k=>String(a[k]||'').trim())||media.some(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id&&Number(m.response_round||1)===roundNumber);
  const hideEmptyRework=afterRejection&&!canEditCurrent&&!hasCurrentResponse;
