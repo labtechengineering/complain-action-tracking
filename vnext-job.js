@@ -337,7 +337,7 @@ function captureDetailFocus(){
   historyOpen:[...document.querySelectorAll('[data-round-key][open]')].map(n=>n.dataset.roundKey)};
 }
 function nextDetailStep(a,issue){
- if(!a||a._catalogRead||detail._catalogOnly)return null;
+ if(!a||a._catalogRead||detail._catalogOnly||(issue&&a._actionIssueIds&&!a._actionIssueIds.includes(String(issue.issue_id))))return null;
  const q=QAWorkflow.permissions(QA.profile,detail,a,{legacyLocked:a._legacyLocked===true});
  if(q.canResolveUnrelated)return {text:'รอคุณพิจารณาแผนกรับผิดชอบ',selector:'.unrelated-routing button'};
  if(q.canFinalReview)return {text:'รอคุณตรวจรับงาน',selector:'[data-response-action="REQUESTER_PASS"]',review:true};
@@ -371,11 +371,11 @@ function guideDetail(context={}){
   document.querySelectorAll('.workflow-focus').forEach(n=>{n.classList.remove('workflow-focus');n.querySelector(':scope > .workflow-focus-hint')?.remove();});
   return;
  }
- const candidates=initial?actionable:all.filter(a=>!a._catalogRead);
+ const candidates=initial?actionable:all;
  let issueId=context.issueId||hashIssue,assignment=all.find(a=>String(a.assignment_id)===String(context.assignmentId));
  // After finishing a review, lead to the next pending decision when there is one.
  if(['APPROVE','RETURN','REQUESTER_PASS','UNRELATED_CONFIRM'].includes(context.action)&&pending.length){assignment=pending[0];issueId=assignment.issues?.[0]?.issue_id;}
- if(!assignment&&issueId)assignment=candidates.find(a=>(a.issues||[]).some(i=>String(i.issue_id)===String(issueId))&&(!trackerDepartment||a.department_code===trackerDepartment));
+ if(!assignment&&issueId)assignment=candidates.find(a=>(a.issues||[]).some(i=>String(i.issue_id)===String(issueId)&&(!initial||nextDetailStep(a,i)))&&(!trackerDepartment||a.department_code===trackerDepartment));
  if(!assignment&&trackerDepartment)assignment=candidates.find(a=>a.department_code===trackerDepartment);
  if(!assignment)assignment=candidates.find(a=>pending.includes(a))||candidates[0];
  if(assignment&&(!issueId||initial&&!assignment.issues?.some(i=>String(i.issue_id)===String(issueId)&&nextDetailStep(assignment,i))))issueId=assignment.issues?.find(i=>nextDetailStep(assignment,i))?.issue_id;
@@ -412,17 +412,16 @@ function guideDetail(context={}){
  target.scrollIntoView?.({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'start'});
 }
 
-function catalogPanel(assignment,onlyReading){
- const panel=document.createElement('section');
- panel.className='catalog-department-panel';
- const response=assignment.published_response;
- const fields=response?Object.entries({
-  problem_analysis:'วิเคราะห์สาเหตุ',corrective_action:'การแก้ปัญหา',preventive_action:'การป้องกัน'
- }).filter(([key])=>String(response[key]||'').trim())
-   .map(([key,title])=>'<section class="response-field-card"><b>'+esc(title)+'</b><div class="read-text">'+esc(response[key])+'</div></section>').join(''):'';
- panel.innerHTML=(onlyReading?'':'<span class="catalog-read-only">ดูอย่างเดียว</span>')+(fields
-  ? (response.previous_round?'<p class="muted">คำตอบที่ส่งครั้งก่อน</p>':'')+'<div class="response-fields-grid">'+fields+'</div>'
-  : '<p class="muted">ยังไม่มีคำตอบที่ส่งแล้ว</p>');
+function catalogPanel(assignment,onlyReading,issue=null){
+ const panel=document.createElement('section');panel.className='catalog-department-panel';
+ const notes=detail._sharedNotes?.assignments?.[assignment.assignment_id]||{};
+ const fields=(response)=>Object.entries({receiver_problem_detail:'รายละเอียดจากผู้รับงาน',problem_analysis:'วิเคราะห์สาเหตุ',corrective_action:'การแก้ปัญหา',preventive_action:'การป้องกัน'}).filter(([key])=>String(response?.[key]||'').trim()).map(([key,title])=>'<section class="response-field-card"><b>'+esc(title)+'</b><div class="read-text">'+esc(response[key])+'</div></section>').join('');
+ const response=issue?issueResponse(assignment,String(issue.issue_id)).values:assignment;
+ const comments=Object.entries({analysis:'System Admin — วิเคราะห์สาเหตุ',fix:'System Admin — การแก้ปัญหา',prevent:'System Admin — การป้องกัน'}).filter(([k])=>String(notes.comments?.[k]||'').trim()).map(([k,title])=>'<p><b>'+esc(title)+':</b> '+esc(notes.comments[k])+'</p>').join('');
+ const prior=(completedRounds.get(String(assignment.assignment_id))||[]).slice().sort((a,b)=>Number(a.round_no)-Number(b.round_no));
+ const rounds=prior.map(r=>'<details class="prior-round-disclosure"><summary>คำตอบรอบ '+esc(r.round_no)+'</summary>'+fields(r)+(r.rejection_reason?'<p>'+esc(r.rejection_reason)+'</p>':'')+mediaFor([],assignment.assignment_id,false,r.round_no)+'</details>').join('');
+ const currentRound=prior.length?Math.max(...prior.map(r=>Number(r.round_no)||0))+1:1;
+ panel.innerHTML='<span class="catalog-read-only">ดูอย่างเดียว</span>'+responseStatus(assignment,false)+(assignment.responsible_name?'<p>ผู้รับผิดชอบ: '+esc(assignment.responsible_name)+'</p>':'')+(assignment.due_date?'<p>กำหนดเสร็จ: '+esc(assignment.due_date)+'</p>':'')+(fields(response)||'<p class="muted">ยังไม่มีคำตอบ</p>')+comments+(notes.qa_note?'<p><b>หมายเหตุ QA:</b> '+esc(notes.qa_note)+'</p>':'')+(notes.review_comment?'<p><b>ความคิดเห็นตรวจรับ:</b> '+esc(notes.review_comment)+'</p>':'')+mediaFor([],assignment.assignment_id,false,currentRound)+rounds;
  return panel;
 }
 function appendCatalogUnassigned(parent,issues){
@@ -430,12 +429,12 @@ function appendCatalogUnassigned(parent,issues){
  const section=document.createElement('section');
  section.className='sheet catalog-unassigned';
  section.innerHTML='<h2>รายละเอียดที่ยังไม่ได้ระบุแผนกรับเรื่อง</h2>';
- for(const issue of issues){
+ for(const issue of [...issues].sort((a,b)=>Number(a.issue_number)-Number(b.issue_number))){
   const article=document.createElement('article');
   article.id='catalog-issue-'+issue.issue_id;
-  article.innerHTML='<h3>'+esc(categoryName(issue.category_code,issue.category_other||'')||'รายละเอียดปัญหา')+
+  article.innerHTML='<h3>'+esc(issue.issue_number)+'. '+esc(categoryName(issue.category_code,issue.category_other||'')||'รายละเอียดปัญหา')+
    '</h3><p class="expanded-issue-description">'+esc(issue.description||'')+'</p>';
-  article.append(buildIssueFacts(issue,issue.request_due_date));
+  article.insertAdjacentHTML('beforeend',mediaFor([issue.issue_id],null,false));article.append(buildIssueFacts(issue,issue.request_due_date));
   section.append(article);
  }
  parent.append(section);
@@ -482,22 +481,23 @@ async function render(requestedFocus={}){
  // Settle every read so optional history errors cannot reject an unread promise.
  signedUrls.clear();
  previewObserver?.disconnect();
- const catalog=fromAllJobs?await rpc('qa_all_jobs_detail_v1',{p_job_id:jobId}):await rpc('qa_all_jobs_detail_v1',{p_job_id:jobId}).catch(e=>{console.warn('Optional all-department view unavailable:',e);return null;});
- const catalogOnly=Boolean(catalog&&catalog.workflow_visible!==true);
- const loaded=await Promise.allSettled(catalogOnly
-  ? [loadCategoryNames(),catalog,{rows:[],roundReady:false},[],[],{issues:{},assignments:{}},[],
-     rpc('qa_job_damage_total_thb_v1',{p_job_id:jobId})]
-  : [loadCategoryNames(),rpc('qa_vnext_job_detail',{p_job_id:jobId}),loadMedia(),
-     rpc('qa_v51_assignment_rounds',{p_job_id:jobId}),
-     rpc('qa_job_timeline_v1',{p_job_id:jobId}),rpc('qa_workflow_notes_v1',{p_job_id:jobId}),
-     rpc('qa_workflow_reasons_v1',{p_job_id:jobId}),rpc('qa_job_damage_total_thb_v1',{p_job_id:jobId}),
-     rpc('qa_executive_state_v1',{p_job_id:jobId})]);
+ // A shared meeting view must never silently fall back to a department-only dataset.
+ const shared=await rpc('qa_meeting_view_v1',{p_job_id:jobId});
+ const catalog=shared?.catalog;
+ if(!catalog||!Array.isArray(catalog.assignments)||!Array.isArray(shared?.detail?.assignments))throw Error('ข้อมูลใบงานรวมไม่สมบูรณ์');
+ const catalogOnly=catalog.workflow_visible!==true;
+ const loaded=await Promise.allSettled([
+  loadCategoryNames(),catalogOnly?shared.detail:rpc('qa_vnext_job_detail',{p_job_id:jobId}),
+  {rows:shared.media,roundReady:true},shared.rounds,shared.timeline,
+  catalogOnly?{issues:{},assignments:{}}:rpc('qa_workflow_notes_v1',{p_job_id:jobId}),
+  shared.reasons,shared.damage,shared.executive]);
  $('catalogReadOnly').hidden=!catalogOnly;
  $('pdfButton').hidden=catalogOnly;
- $('jobHistory').hidden=catalogOnly;
- for(const index of [0,1,2,5])if(loaded[index].status==='rejected')throw loaded[index].reason;
+ $('jobHistory').hidden=false;
+ for(const index of [0,1,5])if(loaded[index].status==='rejected')throw loaded[index].reason;
  detail=loaded[1].value;
  detail._catalogOnly=catalogOnly;
+ detail._sharedNotes=shared.notes||{issues:{},assignments:{}};
  const executive=loaded[8]?.status==='fulfilled'?loaded[8].value:null;
  detail._executive=Array.isArray(executive?.certifications)?executive:null;
  if(QA.profile.role==='system_admin'&&detail._executive===null&&!catalogOnly&&loaded[8]?.status==='rejected'){
@@ -505,21 +505,36 @@ async function render(requestedFocus={}){
  }
  if(QA.profile?.role==='viewer'||catalogOnly)detail.can_manage_issues=false;
  detail._workflow_history=loaded[4].status==='fulfilled'?loaded[4].value:[];
- const authorizedAssignments=catalogOnly?[]:QAWorkflow.visibleAssignments(QA.profile,detail,detail.assignments||[]);
- const ids=new Set(authorizedAssignments.map(a=>String(a.assignment_id)));
- // Retain all read-accessible assignments; catalog rows never acquire action rights.
- const readRows=new Map((detail.assignments||[]).map(a=>[String(a.assignment_id),a]));
- for(const a of catalog?.assignments||[]){const key=String(a.assignment_id);readRows.set(key,{...readRows.get(key),...a});}
- detail.assignments=[...authorizedAssignments,...[...readRows.values()]
-  .filter(a=>!ids.has(String(a.assignment_id)))
-  .map(a=>({...a,_catalogRead:true}))];
- media=loaded[2].value.rows;mediaRoundReady=loaded[2].value.roundReady;
+ const workflowRows=catalogOnly?[]:(detail.assignments||[]);
+ const authorizedAssignments=catalogOnly?[]:QAWorkflow.visibleAssignments(QA.profile,detail,workflowRows);
+ const authorizedById=new Map(authorizedAssignments.map(a=>[String(a.assignment_id),a]));
+ const readRows=new Map();
+ // Merge issue IDs as well as assignment IDs. A department's workflow subset
+ // must not overwrite the complete list returned by the catalog.
+ for(const a of [...catalog.assignments,...shared.detail.assignments,...workflowRows]){
+  const key=String(a.assignment_id),old=readRows.get(key)||{};
+  const items=new Map((old.issues||[]).map(i=>[String(i.issue_id),i]));
+  for(const i of a.issues||[])items.set(String(i.issue_id),{...items.get(String(i.issue_id)),...i});
+  readRows.set(key,{...old,...a,issues:[...items.values()].sort((x,y)=>Number(x.issue_number)-Number(y.issue_number))});
+ }
+ detail.assignments=[...readRows.values()].map(a=>{
+  const auth=authorizedById.get(String(a.assignment_id));
+  // Only the secured workflow result supplies action controls and versions.
+  if(!auth)return {...a,_catalogRead:true,_actionIssueIds:[]};
+  const actionIds=(auth.issues||[]).map(i=>String(i.issue_id));
+  auth._actionIssueIds=actionIds;
+  return {...a,...auth,issues:a.issues,_actionIssueIds:actionIds};
+ });
+ const assignedIds=new Set(detail.assignments.flatMap(a=>(a.issues||[]).map(i=>String(i.issue_id))));
+ detail._unassignedIssues=(catalog.unassigned_issues||[]).filter(i=>!assignedIds.has(String(i.issue_id)));
+ media=loaded[2].status==='fulfilled'?loaded[2].value.rows:[];mediaRoundReady=loaded[2].status==='fulfilled'&&loaded[2].value.roundReady;
+ if(loaded[2].status==='rejected')setNote('โหลดไฟล์แนบไม่ครบ: '+(loaded[2].reason?.message||'ตรวจสอบสิทธิ์ Supabase'),true);
  // Correction history remains supplementary and may fail independently.
  let archived=loaded[3].status==='fulfilled'?loaded[3].value:[],roundLoadWarning='';
  if(loaded[3].status==='rejected'){const error=loaded[3].reason;roundLoadWarning='โหลดประวัติการแก้ไขไม่สำเร็จ: '+(error?.message||String(error));console.warn('Correction rounds unavailable:',error);}
  completedRounds=new Map();for(const row of (Array.isArray(archived)?archived:[])){const key=String(row.assignment_id);if(!completedRounds.has(key))completedRounds.set(key,[]);completedRounds.get(key).push(row);}
  if(roundLoadWarning)setNote(roundLoadWarning,true);
- detail.assignments=(detail.assignments||[]).filter(a=>(a.issues||[]).length>0);
+ detail.assignments=(detail.assignments||[]).filter(a=>(a.issues||[]).length>0).sort((a,b)=>String(a.department_code).localeCompare(String(b.department_code))||String(a.assignment_id).localeCompare(String(b.assignment_id)));
  if(!Array.isArray(media))media=[];
  if(detail.assignments.some(a=>QAWorkflow.permissions(QA.profile,detail,a).canResolveUnrelated)){try{const rec=await rpc('qa_vnext_receivers',{});receivingDepartments=Array.isArray(rec)?rec.map(x=>({code:String(x.department_code||x.code||''),enabled:x.enabled!==false})).filter(x=>x.code&&x.enabled):[];}catch(_e){receivingDepartments=[];}}
  const appendBtn=$('appendIssueBtn');if(appendBtn){
@@ -537,7 +552,7 @@ async function render(requestedFocus={}){
  }
  $('details').innerHTML=`<dl class="record-facts"><div><dt>Serial Number</dt><dd>${esc(detail.serial_no||'-')}</dd></div><div><dt>ลูกค้า</dt><dd>${esc(detail.customer_name||'-')}</dd></div><div><dt>ประเทศ</dt><dd>${esc(detail.country||'-')}</dd></div></dl>${String(detail.requester_remark||'').trim()?'<p class="record-remark"><b>Remark:</b> '+esc(detail.requester_remark)+'</p>':''}`;
  const list=$('assignments');list.replaceChildren();
- const unassigned=catalog?.unassigned_issues||[];
+ const unassigned=detail._unassignedIssues||[];
  if(!detail.assignments?.length){
   if(unassigned.length){
    appendCatalogUnassigned(list,unassigned);
@@ -547,7 +562,7 @@ async function render(requestedFocus={}){
   const forwarding=(detail._workflow_history||[]).some(isForwardHistory);
   list.innerHTML='<section class="sheet">'+(forwarding?'งานนี้ส่งต่อแล้ว':'ใบงานนี้ยังไม่มีรายละเอียดฝ่ายรับเรื่อง')+'</section>';
   renderTracker(detail);
-  if(!catalogOnly)renderHistory(loaded[4]);
+  renderHistory(loaded[4]);
   if(forwarding){
    $('jobHistory').querySelector('details').open=true;
    document.querySelectorAll('.tracker-stages [data-step]').forEach(n=>{n.classList.remove('current','done');n.removeAttribute('aria-current');});
@@ -577,10 +592,9 @@ async function render(requestedFocus={}){
    displayedIssues.add(uniqueKey);
 
    // The detail view is read-only for issuer data; edit through openRequestHeaderEditor().
-   if(a._catalogRead)continue;
    cards.push(`<article class="issue issue-card" id="issue-${esc(i.issue_id)}-${esc(a.assignment_id)}" data-issue-id="${esc(i.issue_id)}"><h3><span class="issue-code">${esc(issueCodeFor(a,i))}</span> · ปัญหา ${esc(i.issue_number)} <span class="issue-category">${esc(categoryName(i.category_code,i.category_other||''))}</span></h3><p><b>รายละเอียดปัญหา :</b> ${esc(i.description)}</p>${media.some(m=>m.scope==='ISSUE'&&m.issue_id===i.issue_id)?'<b>ไฟล์แนบจากผู้แจ้ง</b>':''}${mediaFor([i.issue_id],null,false)}</article>`);
   }
-  if(a._catalogRead)deptGroup.append(catalogPanel(a,catalogOnly));
+  if(a._catalogRead){deptGroup.innerHTML=cards.join('');deptGroup.append(catalogPanel(a,catalogOnly));}
   else deptGroup.innerHTML=`<h3 class="issue-dept-title">แผนก ${esc(a.department_code||'-')}</h3>${cards.join('')||'<p class="muted">ไม่มีรายการปัญหาสำหรับแผนกนี้</p>'}`;
   issueHost.append(deptGroup);
  }
@@ -606,8 +620,9 @@ async function render(requestedFocus={}){
  // may still reside in the current assignment. Preserve it until audited repair SQL runs.
  const hasLegacyUnarchivedFailure=!a.self_response&&a.status==='IN_PROGRESS'&&!!String(a.requester_review_reason||'').trim()&&!a.approval_requested_at&&priorRounds.length===0;
  a._legacyLocked=hasLegacyUnarchivedFailure;
+ const viewAssignment=detail.assignments.find(x=>String(x.assignment_id)===String(a.assignment_id));if(viewAssignment)viewAssignment._legacyLocked=hasLegacyUnarchivedFailure;
  const canEditCurrent=responseEditable&&!hasLegacyUnarchivedFailure;
- const canEditResponseMedia=canEditCurrent&&isResponsible&&!a.self_response&&(!priorRounds.length||mediaRoundReady);
+ const canEditResponseMedia=loaded[2].status==='fulfilled'&&canEditCurrent&&isResponsible&&!a.self_response&&(!priorRounds.length||mediaRoundReady);
  const afterRejection=priorRounds.length>0&&a.status==='IN_PROGRESS'&&!a.approval_requested_at;
  const hasCurrentResponse=['receiver_problem_detail','problem_analysis','corrective_action','preventive_action'].some(k=>String(a[k]||'').trim())||media.some(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id&&Number(m.response_round||1)===roundNumber);
  const hideEmptyRework=afterRejection&&!canEditCurrent&&!hasCurrentResponse;
@@ -783,10 +798,10 @@ async function render(requestedFocus={}){
  organizeDetailPanels(issueSheet,issueHost,focusContext.departmentOpen,reasons);
  appendCatalogUnassigned(list,unassigned);
  appendDamageTotal(unassigned.length?list.lastElementChild:issueSheet,loaded[7]);
- if(!catalogOnly)QAWork.mount({detail,jobId,notes:loaded[5].value,root:issueSheet,media,getUrl,rpc,note:setNote,render,
+ if(!catalogOnly)QAWork.mount({detail,jobId,notes:{issues:{...detail._sharedNotes.issues,...loaded[5].value.issues},assignments:{...detail._sharedNotes.assignments,...loaded[5].value.assignments}},root:issueSheet,media,getUrl,rpc,note:setNote,render,
   queueEvents:queueRequestEvents,sendEvents:sendRequestLines,complete:returnHome});
  renderTracker(detail);
- if(!catalogOnly)renderHistory(loaded[4]);
+ renderHistory(loaded[4]);
  detailState('ready');
  const browseIssue=fromAllJobs&&!requestedFocus.action&&QAStatus.issueFromHash(location.hash)&&!(detail.assignments||[]).some(a=>(a.issues||[]).some(i=>nextDetailStep(a,i))); 
  if(browseIssue){
@@ -794,7 +809,7 @@ async function render(requestedFocus={}){
   fold?._openIssue();
  }else if(!catalogOnly)guideDetail(focusContext);
  return true;
- }catch(e){const message=fromAllJobs&&['PGRST202','42883'].includes(String(e.code||''))?'กรุณาติดตั้ง SQL ชุดเปิดดูงานทั้งหมด':e.message;setNote('อ่านใบงานไม่สำเร็จ: '+message,true);$('details').textContent='โปรดตรวจสิทธิ์ หรือกลับไปเปิดใบงานเดิม';$('assignments').replaceChildren();detailState('error');return false;}}
+ }catch(e){const message=['PGRST202','42883'].includes(String(e.code||''))?'ไม่พบ RPC ที่จำเป็นสำหรับใบงานรวม กรุณาตรวจสอบ SQL ใน Supabase':e.message;setNote('อ่านใบงานไม่สำเร็จ: '+message,true);$('details').textContent='โปรดตรวจสิทธิ์ หรือกลับไปเปิดใบงานเดิม';$('assignments').replaceChildren();detailState('error');return false;}}
 // Each issue is one collapsed list row. Move bound assignment forms between
 // issue folds so a shared response has exactly one live editor and one version.
 const issueDamageFormat=new Intl.NumberFormat('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -825,7 +840,7 @@ function mountDamageAmount(field,issue){
  const showValue=()=>{text.textContent=formatDamageAmount(issue.damage_amount_thb);};
  showValue();
  field.append(text);
- if(!canEditDamage())return;
+ if(!canEditDamage()||detail._catalogOnly||!detail.assignments.some(a=>!a._catalogRead&&(a._actionIssueIds||[]).includes(String(issue.issue_id))))return;
 
  text.classList.add('issue-damage-print');
  const editor=document.createElement('span');editor.className='issue-damage-editor no-print';
@@ -984,7 +999,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
   groups.set(String(a.assignment_id),group);panelBank.append(group);
  }
  issueHost.replaceChildren();issueSheet.append(storage);
- const count=document.createElement('p');count.className='section-count';count.textContent=issues.size+' ปัญหา · '+assignments.length+' แผนก';issueSheet.querySelector('h2').after(count);
+ const count=document.createElement('p');count.className='section-count';count.textContent=(issues.size+(detail._unassignedIssues||[]).length)+' ปัญหา · '+new Set(assignments.map(a=>a.department_code)).size+' แผนก';issueSheet.querySelector('h2').after(count);
  let activeIssue=null;const folds=[];
  for(const {issue:i,assignments:related} of [...issues.values()].sort((a,b)=>Number(a.issue.issue_number)-Number(b.issue.issue_number))){
   const fold=document.createElement('details');fold.className='issue-disclosure'+(compactAdmin?' admin-compact-issue':'');fold.dataset.issueId=String(i.issue_id);fold.dataset.assignmentIds=related.map(a=>String(a.assignment_id)).join(',');
@@ -1010,7 +1025,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
   }
   if(detail._catalogOnly){
    const description=document.createElement('p');description.className='expanded-issue-description';
-   description.textContent=i.description||'';body.prepend(description);
+   description.textContent=i.description||'';description.insertAdjacentHTML('beforeend',mediaFor([i.issue_id],null,false));body.prepend(description);const comment=detail._sharedNotes?.issues?.[i.issue_id];if(comment){const p=document.createElement('p');p.textContent='System Admin: '+comment;description.after(p);}
   }
   const departmentFolds=new Map();
   if(foldDepartments&&related.length>1){
@@ -1032,13 +1047,14 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
    if(activeIssue===fold)return;
    for(const other of folds)if(other!==fold)other.open=false;
    for(const files of issueSheet.querySelectorAll('.live-source-attachments')){for(const card of [...files.querySelectorAll(':scope>.issue-card')])cardBank.append(card);files.hidden=true;}
+   for(const n of issueHost.querySelectorAll('[data-extra-read-pair]'))n.remove();
    // Return the previous issue's controls to storage before attaching this issue.
    for(const group of groups.values()){
     for(const card of [...group._sourceDisclosure.querySelectorAll('.source-issue-holder > .issue-card')])cardBank.append(card);
     const sources=group._sourceDisclosure;group._sourceParent.prepend(sources);if(sources?.tagName==='DETAILS')sources.open=false;panelBank.append(group);
    }
    const host=body.querySelector('.issue-operation-host');
-   for(const a of related){const group=groups.get(String(a.assignment_id));if(!group)continue;group.querySelector('.department-panel')?._mountIssue?.(i);const card=sourceCards.get(String(a.assignment_id)+':'+String(i.issue_id));if(card){if(compactAdmin){const duplicate=related.indexOf(a)>0;for(const n of card.children)if(n.matches('b,.media,.muted'))n.hidden=duplicate;group._sourceDisclosure.hidden=true;group.querySelector('.operation-department-heading').hidden=related.length===1;card.classList.toggle('admin-duplicate-source',duplicate);}
+   for(const a of related){let group=groups.get(String(a.assignment_id));if(!group)continue;if(!a._catalogRead&&a._actionIssueIds&&!a._actionIssueIds.includes(String(i.issue_id))){const read=document.createElement('section');read.className='catalog-department-panel';read.dataset.extraReadPair='1';read.append(catalogPanel(a,false,i));const dest=departmentFolds.get(String(a.assignment_id))||host;dest.querySelector(':scope > .catalog-department-panel')?.remove();dest.append(read);continue;}if(a._catalogRead){group.querySelector('.catalog-department-panel')?.remove();group.append(catalogPanel(a,true,i));}group.querySelector('.department-panel')?._mountIssue?.(i);const card=sourceCards.get(String(a.assignment_id)+':'+String(i.issue_id));if(card){if(compactAdmin){const duplicate=related.indexOf(a)>0;for(const n of card.children)if(n.matches('b,.media,.muted'))n.hidden=duplicate;group._sourceDisclosure.hidden=true;group.querySelector('.operation-department-heading').hidden=related.length===1;card.classList.toggle('admin-duplicate-source',duplicate);}
    group._sourceDisclosure.querySelector('.source-issue-holder').append(card);}group.classList.toggle('admin-department-frame',compactAdmin&&related.length>1);const departmentFold=departmentFolds.get(String(a.assignment_id));mountExecutiveControls(group,a,i,related);applyStepGuide(group,a,i);if(departmentFold){departmentFold.append(group);}else if(!group._accepted)body.querySelector('.issue-source-before-work').append(group);else host.append(group);}
    const files=body.querySelector('.live-source-attachments');const first=related.length?sourceCards.get(String(related[0].assignment_id)+':'+String(i.issue_id)):null;if(files&&first&&first.querySelector('.media')){files.append(first);files.hidden=false;}for(const a of related){const group=groups.get(String(a.assignment_id));if(group){const legacyDue=group.querySelector('.response-due-row');if(legacyDue)legacyDue.hidden=Boolean(requesterDue);group._sourceDisclosure.hidden=true;group.classList.toggle('live-single-department',related.length===1);group.querySelector('.operation-department-heading').hidden=related.length===1||departmentFolds.has(String(a.assignment_id));}}
    const hasOperations=host.children.length>0;host.hidden=!hasOperations;body.querySelector('.issue-operations-title').hidden=true;
@@ -1249,7 +1265,7 @@ function renderTracker(d){
   [...chips.children].forEach(b=>{const active=b.dataset.department===selectedDepartment;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   // Never hide issues or departments in the detail view, even when a chip is selected.
   document.querySelectorAll('[data-department-filtered]').forEach(node=>delete node.dataset.departmentFiltered);
-  const count=document.querySelector('#allIssues>.section-count');if(count){const issues=new Set(assignments.flatMap(a=>(a.issues||[]).map(i=>String(i.issue_id))));count.textContent=issues.size+' ปัญหา · '+new Set(assignments.map(a=>a.department_code)).size+' แผนก';}
+  const count=document.querySelector('#allIssues>.section-count');if(count){const issues=new Set(assignments.flatMap(a=>(a.issues||[]).map(i=>String(i.issue_id))));count.textContent=(issues.size+(d._unassignedIssues||[]).length)+' ปัญหา · '+new Set(assignments.map(a=>a.department_code)).size+' แผนก';}
  }
  function choose(code){selectedDepartment=selectedDepartment===code?'':code;trackerDepartment=selectedDepartment;updateTracker();if(selectedDepartment){const a=all.find(a=>a.department_code===selectedDepartment);if(a)guideDetail({assignmentId:a.assignment_id,navigate:true});}}
  if(departments.length>1){
