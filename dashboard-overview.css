@@ -24,13 +24,13 @@ html[data-dashboard-view="notifications"] #dashboardOverview {
  font-size: clamp(21px, 2vw, 30px) !important;
 }
 
-#dashboardOverview .damage-overview > span:first-child { display: block; }
-#dashboardOverview .damage-overview strong {
+:is(#dashboardOverview,.qa-dashboard-image) .damage-overview > span:first-child { display: block; }
+:is(#dashboardOverview,.qa-dashboard-image) .damage-overview strong {
  display: inline-block;
  overflow-wrap: anywhere;
  font-variant-numeric: tabular-nums;
 }
-#dashboardOverview .damage-overview small { margin-inline-start: 5px; white-space: nowrap; }
+:is(#dashboardOverview,.qa-dashboard-image) .damage-overview small { margin-inline-start: 5px; white-space: nowrap; }
 
 .dashboard-compact #dashboardOverview .charts,
 html .dashboard-compact .main.qa-dashboard-image .charts {
@@ -140,6 +140,7 @@ html .dashboard-compact #dashboardList .pill.pending-certification {
  background: #eee6fa;
  color: #593889;
 }
+.job-status-cell .pill + .pending-certification { margin-inline-start: 5px; }
 
 @media (min-width: 680px) {
  html:not([data-dashboard-view]) body.dashboard-compact .qa-app-content {
@@ -177,9 +178,27 @@ html .dashboard-compact #dashboardList .pill.pending-certification {
  }
 }
 
-html .dashboard-compact .main.qa-dashboard-image .charts {
- grid-template-rows: repeat(2, 240px);
+html body.dashboard-compact .main.qa-dashboard-image {
+ position: absolute;
+ top: 0;
+ left: 0;
+ display: grid;
+ grid-template-rows: 36px 76px minmax(0, 1fr);
+ gap: 10px;
+ max-width: none;
+ padding: 16px 38px 8px !important;
+ margin: 0;
+ background: linear-gradient(140deg,#f0f4fa,#dee8f5);
 }
-.dashboard-compact .main.qa-dashboard-image .cards {
- grid-template-columns: repeat(5, minmax(0, 1fr));
+html body.dashboard-compact .main.qa-dashboard-image > header { margin: 0; }
+html body.dashboard-compact .main.qa-dashboard-image .cards {
+ grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.35fr);
+ margin: 0 !important;
 }
+html body.dashboard-compact .main.qa-dashboard-image .charts > .panel { background: #f9fbfd !important; }
+html body.dashboard-compact .main.qa-dashboard-image .stat.active { background: #244b72 !important; }
+html body.dashboard-compact .main.qa-dashboard-image .stat {
+ min-height: 0 !important;
+ padding: 7px 12px !important;
+}
+html body.dashboard-compact .main.qa-dashboard-image .stat strong { font-size: 30px !important; }

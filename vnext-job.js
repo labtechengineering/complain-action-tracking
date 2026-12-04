@@ -1197,7 +1197,8 @@ function renderTracker(d){
   if(certified){
    certified.hidden=QA.profile.role!=='system_admin'||!d._executive;
    certified.parentElement.classList.toggle('has-executive-step',!certified.hidden);
-   const pairs=assignments.flatMap(a=>(a.issues||[]).filter(i=>!issueId||String(i.issue_id)===issueId).map(i=>[a,i]));
+   const pairs=assignments.filter(a=>a.status!=='CANCELLED'&&!a._catalogRead)
+    .flatMap(a=>(a.issues||[]).filter(i=>!issueId||String(i.issue_id)===issueId).map(i=>[a,i]));
    const eligible=pairs.filter(([a])=>a.status==='CLOSED'&&!a.unrelated_requested_at);
    const complete=pairs.length>0&&pairs.every(([a,i])=>a.status==='CLOSED'&&executiveCertificate(a,i));
    if(complete&&!certified.hidden)progressStage=4;
@@ -1205,13 +1206,15 @@ function renderTracker(d){
    certified.classList.toggle('ready',eligible.some(([a,i])=>!executiveCertificate(a,i)));
    certified.parentElement.classList.toggle('awaiting-certification',!certified.hidden&&current===3&&!complete&&eligible.length>0);
    certified.querySelector('.track-node').textContent=complete?'✓':'5';
-   certified.setAttribute('aria-label',complete?'รับรองแล้ว':'รับรอง');
+   certified.querySelector('.track-label').textContent=complete?'รับรองแล้ว':'รับรอง';
    certified.disabled=eligible.length===0;
    certified.onclick=()=>{
     const [assignment,issue]=eligible.find(([a,i])=>!executiveCertificate(a,i))||eligible[0]||[];
     if(!assignment)return;
     guideDetail({assignmentId:assignment.assignment_id,issueId:issue.issue_id,navigate:true});
-    document.querySelector('.issue-disclosure[open] .workflow-focus .executive-actions button[data-action="CERTIFY"]')?.focus();
+    const group=[...document.querySelectorAll('.issue-disclosure[open] .issue-operation-group')]
+     .find(node=>node.dataset.assignment===String(assignment.assignment_id));
+    group?.querySelector('.executive-actions [data-action="CERTIFY"]')?.focus();
    };
   }
   document.querySelectorAll('.tracker-stages [data-step]').forEach((el,i)=>{

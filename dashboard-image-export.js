@@ -5,6 +5,8 @@
  const status = document.getElementById('dashboardImageStatus');
  const main = button.closest('main');
  const canvasSize = 512;
+ const width = 1495;
+ const height = 933;
  const timezone = 'Asia/Bangkok';
  const dateFormat = new Intl.DateTimeFormat('th-TH',{dateStyle:'medium',timeZone:timezone});
  const timeFormat = new Intl.DateTimeFormat('th-TH',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:timezone});
@@ -83,10 +85,12 @@
     await QAFeatureScript.load('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
    }
    const canvas = await window.html2canvas(main,{
-    windowWidth:1440,windowHeight:1000,scrollX:0,scrollY:0,scale:2,logging:false,
+    width,height,windowWidth:width,windowHeight:height,scrollX:0,scrollY:0,scale:1,logging:false,
     onclone(doc,area){
      area.replaceChildren(...panels.map(panel=>doc.importNode(panel,true)));
      area.classList.add('qa-dashboard-image');
+     area.style.width=width+'px';
+     area.style.height=height+'px';
      doc.body.append(area);
     }
    });

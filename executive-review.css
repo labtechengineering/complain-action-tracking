@@ -7,11 +7,8 @@
  content: '';
  position: absolute;
  inset-inline: -50% 50%;
- top: 23px;
- border-top: 4px dotted #75ba9d;
-}
-@media (max-width: 680px) {
- #jobTracker .tracker-stages.awaiting-certification #executiveStep::before { top: 18px; }
+ top: 15px;
+ border-top: 3px dotted #75ba9d;
 }
 #jobTracker #executiveStep { background: none; border: 0; box-shadow: none; cursor: pointer; }
 #jobTracker #executiveStep:disabled { cursor: default; }

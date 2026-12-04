@@ -80,19 +80,22 @@ function issueStatusLabel(e,status){
 function rowMatchesChart(e){return e.assignments.some(a=>(!selectedDept||norm(a.department)===norm(selectedDept))&&(selected==='all'||(selected==='CANCELLED'?a.rawStatus===selected:a.chartStatus===selected)));}
 function certificationLabel(entry){
  if(!certifiedRows)return '';
- const scopes=QAStatus.scope(entry.assignments,{department:selectedDept});
+ const scopes=QAStatus.scope(entry.assignments,{department:selectedDept}).filter(a=>a.rawStatus!=='CANCELLED');
  return scopes.length&&scopes.every(a=>a.rawStatus==='CLOSED'&&certifiedRows.has(a.assignmentId+':'+entry.issue.issue_id))
   ?'<span class="list-certification">✓ รับรองแล้ว</span>':'';
 }
 
+function waitingForCertification(entry){
+ if(QA.profile?.role!=='system_admin'||!certifiedRows)return false;
+ return QAStatus.scope(entry.assignments,{department:selectedDept}).some(a=>
+  a.rawStatus==='CLOSED'&&a.assignmentId&&!a.unrelatedRequestedAt&&!certifiedRows.has(a.assignmentId+':'+entry.issue.issue_id));
+}
 function displayIssueStatus(entry,state){
- if(!allJobsMode&&QA.profile?.role==='system_admin'&&state==='CLOSED'&&certifiedRows){
-  const scopes=QAStatus.scope(entry.assignments,{department:selectedDept});
-  if(scopes.some(a=>a.rawStatus==='CLOSED'&&a.assignmentId&&!a.unrelatedRequestedAt&&!certifiedRows.has(a.assignmentId+':'+entry.issue.issue_id))){
-   return {label:'รอคุณรับรอง',style:'pending-certification'};
-  }
- }
- return {label:issueStatusLabel(entry,state),style:''};
+ const pending=waitingForCertification(entry);
+ const pendingBadge='<i class="pill pending-certification">รอคุณรับรอง</i>';
+ if(pending&&state==='CLOSED')return pendingBadge;
+ const status='<i class="pill '+safe(state)+'">'+safe(issueStatusLabel(entry,state))+'</i>';
+ return status+(pending?pendingBadge:certificationLabel(entry));
 }
 
 function deptAssignments(j){const p=window.QA?.profile||{}, dept=norm(p.department);const role=String(p.role||'').toLowerCase();
@@ -292,7 +295,7 @@ function renderRows(){
    const type=n.code.startsWith('unrelated')?'unrelated':n.code.startsWith('rework')?'rework':n.code.startsWith('head')?'head':n.code;
    return '<span class="workflow-notice '+(n.action?'action-required':'informative')+'" data-notice="'+safe(n.code)+'"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(noticePaths[type]||noticePaths.work)+'</svg>'+safe(n.text)+'</span>';
   }).join('');
-  return `<a class="job-row" href="${safe(url)}" title="เปิดปัญหา ${safe(issueCode)}"><span class="read-column">${allJobsMode&&!workflowAssignments.length?'—':readMarker(j,i)}</span><span title="${safe(issueCode)}"><b>${safe(issueCode)}</b></span><span class="severity-column">${renderSeverity(i.severity_code)}</span><span>${occurrenceBadge(i.occurrence_type)}</span><span title="${safe(j.customerName)}">${safe(j.customerName||'ไม่ระบุ')}</span><span title="${safe(j.serialNo)}">${safe(j.serialNo||'—')}</span><span title="${safe(problem)}">${safe(problem)}</span><span class="job-status-cell"><i class="pill ${safe(st)} ${status.style}">${safe(status.label)}</i>${certificationLabel(e)}${notices}</span><span title="${safe(time)}">${safe(time)}</span></a>`;
+  return `<a class="job-row" href="${safe(url)}" title="เปิดปัญหา ${safe(issueCode)}"><span class="read-column">${allJobsMode&&!workflowAssignments.length?'—':readMarker(j,i)}</span><span title="${safe(issueCode)}"><b>${safe(issueCode)}</b></span><span class="severity-column">${renderSeverity(i.severity_code)}</span><span>${occurrenceBadge(i.occurrence_type)}</span><span title="${safe(j.customerName)}">${safe(j.customerName||'ไม่ระบุ')}</span><span title="${safe(j.serialNo)}">${safe(j.serialNo||'—')}</span><span title="${safe(problem)}">${safe(problem)}</span><span class="job-status-cell">${status}${notices}</span><span title="${safe(time)}">${safe(time)}</span></a>`;
  }).join(''):'<div class="empty">ไม่พบรายการปัญหา</div>';
  $('pagination').hidden=filtered.length<=pageSize;$('prevPage').disabled=page===0;$('nextPage').disabled=page>=pageCount-1;$('pageInfo').textContent=`หน้า ${page+1} / ${pageCount}`;
  if(allJobsMode)queueCatalogMetadata(show);
