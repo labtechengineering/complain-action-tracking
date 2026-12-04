@@ -24,7 +24,7 @@ html[data-dashboard-view="notifications"] #dashboardOverview {
  font-size: clamp(21px, 2vw, 30px) !important;
 }
 
-:is(#dashboardOverview,.qa-dashboard-image) .damage-overview > span:first-child { display: block; }
+#dashboardOverview .damage-overview > span:first-child { display: block; }
 :is(#dashboardOverview,.qa-dashboard-image) .damage-overview strong {
  display: inline-block;
  overflow-wrap: anywhere;
@@ -135,12 +135,7 @@ html .dashboard-compact .main.qa-dashboard-image .charts > .panel {
  font-size: 11px;
  font-weight: 650;
 }
-
-html .dashboard-compact #dashboardList .pill.pending-certification {
- background: #eee6fa;
- color: #593889;
-}
-.job-status-cell .pill + .pending-certification { margin-inline-start: 5px; }
+.job-status-cell:has(> [data-notice="certification"]) > .pill { display: inline-block; }
 
 @media (min-width: 680px) {
  html:not([data-dashboard-view]) body.dashboard-compact .qa-app-content {
@@ -191,14 +186,41 @@ html body.dashboard-compact .main.qa-dashboard-image {
  background: linear-gradient(140deg,#f0f4fa,#dee8f5);
 }
 html body.dashboard-compact .main.qa-dashboard-image > header { margin: 0; }
+html body.dashboard-compact .main.qa-dashboard-image header h1 { font-size: 28px; }
+.qa-dashboard-image-time { font-size: 15px; color: #365570; white-space: nowrap; }
 html body.dashboard-compact .main.qa-dashboard-image .cards {
  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.35fr);
  margin: 0 !important;
 }
 html body.dashboard-compact .main.qa-dashboard-image .charts > .panel { background: #f9fbfd !important; }
-html body.dashboard-compact .main.qa-dashboard-image .stat.active { background: #244b72 !important; }
 html body.dashboard-compact .main.qa-dashboard-image .stat {
+ position: relative;
  min-height: 0 !important;
- padding: 7px 12px !important;
+ padding: 0 !important;
+ text-align: start;
 }
-html body.dashboard-compact .main.qa-dashboard-image .stat strong { font-size: 30px !important; }
+html body.dashboard-compact .main.qa-dashboard-image .stat.active {
+ background: #244b72 !important;
+ color: #fff;
+}
+.qa-dashboard-image-stat-body { padding: 7px 12px; }
+html body.dashboard-compact .main.qa-dashboard-image .qa-dashboard-image-stat-body > span:first-child {
+ display: block;
+ color: #34506b;
+ font-size: 15px;
+ font-weight: 650;
+ line-height: 1.35;
+}
+html body.dashboard-compact .main.qa-dashboard-image .stat.active .qa-dashboard-image-stat-body > span:first-child { color: #fff; }
+html body.dashboard-compact .main.qa-dashboard-image .stat strong {
+ display: inline-block;
+ margin-top: 2px !important;
+ font-size: 34px !important;
+ line-height: 1.08;
+}
+.qa-dashboard-image .damage-overview small { font-size: 14px; }
+html body.dashboard-compact .main.qa-dashboard-image .panel h2 { font-size: 19px; }
+html body.dashboard-compact .main.qa-dashboard-image .legend-action { font-size: 15px; line-height: 1.35; }
+html body.dashboard-compact .main.qa-dashboard-image :is(.bar-label,.bar-total) { font-size: 15px; }
+html body.dashboard-compact .main.qa-dashboard-image .axis { font-size: 14px; }
+.qa-dashboard-image .overview-category-layout .qa-issue-ring > strong { font-size: 20px; }

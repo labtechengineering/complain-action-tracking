@@ -44,9 +44,19 @@
   time.textContent = 'ดาวน์โหลด ' + dateFormat.format(clickedAt) + ' · ' + timeFormat.format(clickedAt) + ' น.';
   header.append(source.cloneNode(true),time);
   const liveCards = main.querySelector('.cards');
-  const cards = liveCards.cloneNode(true);
-  const iconColors = [...liveCards.querySelectorAll('.theme-stat-icon')].map(icon=>getComputedStyle(icon).color);
-  cards.querySelectorAll('.theme-stat-icon svg').forEach((icon,index)=>icon.setAttribute('stroke',iconColors[index]));
+  const cards = liveCards.cloneNode(false);
+  for(const metric of liveCards.children){
+   const tile=document.createElement('div');
+   tile.className=metric.className;
+   if(metric.dataset.status)tile.dataset.status=metric.dataset.status;
+   const body=document.createElement('div');
+   body.className='qa-dashboard-image-stat-body';
+   for(const child of metric.children)body.append(child.cloneNode(true));
+   const sourceIcon=metric.querySelector('.theme-stat-icon');
+   if(sourceIcon)body.querySelector('.theme-stat-icon svg')?.setAttribute('stroke',getComputedStyle(sourceIcon).color);
+   tile.append(body);
+   cards.append(tile);
+  }
   const charts = main.querySelector('.charts').cloneNode(true);
   const category=charts.querySelector('#issueCategoryChart');
   donutImage(category,JSON.parse(category.dataset.parts||'[]').map(part=>({color:part.color,from:part.start,to:part.end})));
@@ -80,12 +90,13 @@
   button.textContent='กำลังสร้างรูป…';
   status.textContent='';
   try{
+   await document.fonts?.ready;
    const panels = snapshot(clickedAt);
    if(!window.html2canvas){
     await QAFeatureScript.load('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
    }
    const canvas = await window.html2canvas(main,{
-    width,height,windowWidth:width,windowHeight:height,scrollX:0,scrollY:0,scale:1,logging:false,
+    width,height,windowWidth:width,windowHeight:height,scrollX:0,scrollY:0,scale:2,logging:false,
     onclone(doc,area){
      area.replaceChildren(...panels.map(panel=>doc.importNode(panel,true)));
      area.classList.add('qa-dashboard-image');
