@@ -6,13 +6,16 @@
 #jobTracker .tracker-stages.awaiting-certification #executiveStep::before {
  content: '';
  position: absolute;
- inset-inline: -50% 50%;
+ inset-inline: calc(-50% + 24px) calc(50% + 24px);
  top: 15px;
- border-top: 3px dotted #75ba9d;
+ border-top: 2px dashed #8baea0;
+ pointer-events: none;
 }
 #jobTracker #executiveStep { background: none; border: 0; box-shadow: none; cursor: pointer; }
 #jobTracker #executiveStep:disabled { cursor: default; }
-#jobTracker #executiveStep.ready .track-node { color: #14714e; border-color: #75ba9d; background: #eaf8f1; }
+#jobTracker #executiveStep.ready .track-node { color: #155b45; border-color: #38856b; background: #e9f6ef; font-weight: 700; }
+#jobTracker #executiveStep.ready .track-label { color: #155b45; font-weight: 700; }
+#jobTracker #executiveStep.ready:is(:hover,:focus-visible) .track-node { background: #d4eddf; }
 .executive-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-block: 12px 0; }
 .executive-actions button { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
 body .executive-actions .executive-certify { min-width: 76px; color: #fff; background: #13734f; border: 1px solid #13734f; font-weight: 700; }
