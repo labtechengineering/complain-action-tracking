@@ -1,7 +1,18 @@
 #executiveStep[hidden] { display: none !important; }
 #jobTracker .tracker-stages.has-executive-step { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #jobTracker .tracker-stages.has-executive-step::before { left: 10%; right: 10%; }
-#jobTracker .tracker-stages.has-executive-step::after { left: 10%; max-width: 60%; }
+#jobTracker .tracker-stages.has-executive-step::after { left: 10%; max-width: 80%; }
+#jobTracker .tracker-stages.has-executive-step.awaiting-certification::before { right: 30%; }
+#jobTracker .tracker-stages.awaiting-certification #executiveStep::before {
+ content: '';
+ position: absolute;
+ inset-inline: -50% 50%;
+ top: 23px;
+ border-top: 4px dotted #75ba9d;
+}
+@media (max-width: 680px) {
+ #jobTracker .tracker-stages.awaiting-certification #executiveStep::before { top: 18px; }
+}
 #jobTracker #executiveStep { background: none; border: 0; box-shadow: none; cursor: pointer; }
 #jobTracker #executiveStep:disabled { cursor: default; }
 #jobTracker #executiveStep.ready .track-node { color: #14714e; border-color: #75ba9d; background: #eaf8f1; }

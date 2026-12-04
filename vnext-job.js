@@ -1192,20 +1192,18 @@ function renderTracker(d){
   $('recordOrigin').closest('.record-route')?.setAttribute('aria-label',self&&!receivers.length?'แผนกผู้แจ้งตอบเอง':'แผนกผู้แจ้งถึงแผนกรับเรื่อง');
   if($('recordRouteArrow'))$('recordRouteArrow').hidden=$('recordReceivers').hidden;
   $('jobTracker').classList.toggle('is-mixed',status==='MIXED');
-  document.querySelectorAll('.tracker-stages [data-step]').forEach((el,i)=>{
-   el.classList.toggle('done',current>=0&&i<current);el.classList.toggle('current',i===current);
-   if(i===current)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');
-   el.querySelector('.track-node').textContent=current>=0&&i<current?'✓':String(i+1);
-  });
+  let progressStage=current;
   const certified=$('executiveStep');
   if(certified){
    certified.hidden=QA.profile.role!=='system_admin'||!d._executive;
    certified.parentElement.classList.toggle('has-executive-step',!certified.hidden);
    const pairs=assignments.flatMap(a=>(a.issues||[]).filter(i=>!issueId||String(i.issue_id)===issueId).map(i=>[a,i]));
-   const eligible=pairs.filter(([a])=>a.status==='CLOSED');
+   const eligible=pairs.filter(([a])=>a.status==='CLOSED'&&!a.unrelated_requested_at);
    const complete=pairs.length>0&&pairs.every(([a,i])=>a.status==='CLOSED'&&executiveCertificate(a,i));
+   if(complete&&!certified.hidden)progressStage=4;
    certified.classList.toggle('done',complete);
    certified.classList.toggle('ready',eligible.some(([a,i])=>!executiveCertificate(a,i)));
+   certified.parentElement.classList.toggle('awaiting-certification',!certified.hidden&&current===3&&!complete&&eligible.length>0);
    certified.querySelector('.track-node').textContent=complete?'✓':'5';
    certified.setAttribute('aria-label',complete?'รับรองแล้ว':'รับรอง');
    certified.disabled=eligible.length===0;
@@ -1216,7 +1214,12 @@ function renderTracker(d){
     document.querySelector('.issue-disclosure[open] .workflow-focus .executive-actions button[data-action="CERTIFY"]')?.focus();
    };
   }
-  document.querySelector('.tracker-stages')?.style.setProperty('--track-progress',String(Math.max(0,current)*(certified&&!certified.hidden?20:25))+'%');
+  document.querySelectorAll('.tracker-stages [data-step]').forEach((el,i)=>{
+   el.classList.toggle('done',progressStage>=0&&i<progressStage);el.classList.toggle('current',i===progressStage);
+   if(i===progressStage)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');
+   el.querySelector('.track-node').textContent=progressStage>=0&&i<progressStage?'✓':String(i+1);
+  });
+  document.querySelector('.tracker-stages')?.style.setProperty('--track-progress',String(Math.max(0,progressStage)*(certified&&!certified.hidden?20:25))+'%');
   [...chips.children].forEach(b=>{const active=b.dataset.department===selectedDepartment;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   // Filter existing nodes instead of rebuilding forms, preserving drafts, upload queues and handlers.
   document.querySelectorAll('.issue-disclosure').forEach(fold=>{
@@ -1518,12 +1521,14 @@ async function openInboxNotice(id){
    }
   }else if(['ADMIN_ROLLBACK','RETURN','REQUESTER_FAIL'].includes(notice.kind)){
    target=group?.querySelector('.workflow-reason-note[data-action="'+notice.kind+'"],.requester-return-result');
+  }else if(notice.kind==='CERTIFICATION_PENDING'){
+   target=group?.querySelector('.executive-actions [data-action="CERTIFY"]');
   }else if(notice.kind==='REQUESTER_PASS'){
    target=group?.querySelector('.live-review-result');
   }
   target ||= group?.querySelector('.unaccepted-actions,.department-panel')||group||fold||$('details');
   target.classList.add('qa-notification-target');
-  target.tabIndex=-1;
+  if(!target.matches('button,a[href]'))target.tabIndex=-1;
   target.focus({preventScroll:true});
   target.scrollIntoView?.({block:'center'});
  }catch(error){

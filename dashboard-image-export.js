@@ -30,17 +30,7 @@
    ctx.fill();
   }
   const image='url("'+canvas.toDataURL('image/png')+'") center / 100% 100% no-repeat';
-  if(donut.id==='issueCategoryChart')donut.style.setProperty('--issue-ring',image);
-  else donut.style.background=image;
- }
-
- function drawDonuts(charts){
-  const status = charts.querySelector('#donut');
-  const colors = new Map([...charts.querySelectorAll('#donutLegend [data-chart-status]')]
-   .map(item => [item.dataset.chartStatus,item.querySelector('.dot').style.backgroundColor]));
-  const category=charts.querySelector('#issueCategoryChart');
-  donutImage(status,JSON.parse(status.dataset.parts||'[]').map(part=>({...part,color:colors.get(part.s)})));
-  donutImage(category,JSON.parse(category.dataset.parts||'[]').map(part=>({color:part.color,from:part.start,to:part.end})));
+  donut.style.setProperty('--issue-ring',image);
  }
 
  function snapshot(clickedAt){
@@ -56,8 +46,8 @@
   const iconColors = [...liveCards.querySelectorAll('.theme-stat-icon')].map(icon=>getComputedStyle(icon).color);
   cards.querySelectorAll('.theme-stat-icon svg').forEach((icon,index)=>icon.setAttribute('stroke',iconColors[index]));
   const charts = main.querySelector('.charts').cloneNode(true);
-  charts.querySelector('#downloadDashboardImage').remove();
-  drawDonuts(charts);
+  const category=charts.querySelector('#issueCategoryChart');
+  donutImage(category,JSON.parse(category.dataset.parts||'[]').map(part=>({color:part.color,from:part.start,to:part.end})));
   return [header,cards,charts];
  }
 

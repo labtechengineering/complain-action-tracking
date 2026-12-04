@@ -1,13 +1,8 @@
 <!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="qa-page" content="dashboard"><meta name="viewport" content="width=device-width,initial-scale=1"><script>const dashboardView=new URLSearchParams(location.search).get('view');if(['all','notifications'].includes(dashboardView))document.documentElement.dataset.dashboardView=dashboardView;</script><style>
-  .dashboard-compact .donutpanel{position:relative}
- .dashboard-compact .donutpanel>h2{padding-inline-end:102px}
- .dashboard-compact .donutpanel .qa-download-overview{position:absolute;inset-block-start:10px;inset-inline-end:12px;padding:3px 5px;margin:0;border:0;border-radius:4px;background:transparent;color:#4b647c;box-shadow:none;font-family:inherit;font-size:12px;font-weight:400;line-height:1.5;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
- .dashboard-compact .donutpanel .qa-download-overview:hover{color:#244e7b;background:transparent;box-shadow:none}
  .qa-download-overview:disabled{opacity:.65;cursor:wait}
  #dashboardImageStatus{margin:4px 0;font-size:12px;color:#8b3d29}
  #dashboardImageStatus:empty{display:none}
  .dashboard-compact .main.qa-dashboard-image{width:1440px;max-width:none;padding:12px 15px 12px!important;margin:0;background:linear-gradient(140deg,#f0f4fa,#dee8f5)}
- .dashboard-compact .main.qa-dashboard-image .donutpanel>h2{padding-inline-end:0}
  .dashboard-compact .qa-dashboard-image :is(.stat,.theme-stat-icon){box-shadow:none!important}
  .qa-dashboard-image-time{font-size:13px;color:#365570;white-space:nowrap}
  #viewAll{display:inline-flex;align-items:center;padding:8px 12px;text-decoration:none}
@@ -25,7 +20,6 @@
  .dashboard-compact .charts>.panel{height:var(--qa-dashboard-chart-height);min-height:0;min-width:0;display:flex;flex-direction:column}
  .dashboard-compact .charts .bargraph{flex:1;min-height:0;height:auto!important}
  .dashboard-compact .charts .legend{flex:none}
- .dashboard-compact .charts .donutpanel .donut-layout{flex:1;min-height:0!important;margin-top:0;flex-wrap:nowrap}
  .dashboard-compact .charts :is(.bar-total,.bar-label){flex-shrink:0}
  .dashboard-compact .bar-rail{min-height:0;width:100%;flex:1;display:flex;justify-content:center;align-items:flex-end;margin-top:22px}
  .dashboard-compact .bar-fill{position:relative;width:clamp(24px,48%,49px)}
@@ -35,11 +29,6 @@
  @media(max-width:480px){
   #allJobFilters .job-filter{flex:1 1 130px}
   #allJobFilters .job-filter :is(select,input){width:100%}
- }
- @media(max-width:400px){
-  .dashboard-compact .charts .donut-wrap{flex:0 0 100px;min-width:0}
-  .dashboard-compact .charts .donut{width:100px;height:100px}
-  .dashboard-compact .charts .donut-center{width:66%;height:66%}
  }
  </style><title>Dashboard · Complain &amp; Action Tracking</title>
 <script src="app-release.js?v=chart-no-scale-20261110-r1" ></script><script src="config.js?v=release-20261026-v3"></script><script src="workflow-rules.js?v=admin-receive-20261112-r3"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-api.js?v=r18-in-app"></script><script src="job-status.js?v=release-20261026-v3"></script><script src="issue-read-state.js?v=release-20261026-v3"></script><script src="workflow-navigation.js?v=request-due-20261118-r6"></script><script src="navigation.js?v=admin-receive-20261112-r3"></script>
@@ -84,7 +73,7 @@
 .listpanel .read-column{display:flex;align-items:center;justify-content:center;font-size:11px}
 .read-state{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;flex-shrink:0}
 .read-state.unread{background:#e9f0f8;color:#375b81}.read-state.read{color:#8a98a9}.read-state.unknown{color:#94a3b8}
-.workflow-notice{display:flex;align-items:flex-start;gap:5px;margin-top:5px;font-size:12px;line-height:1.4;white-space:normal}.workflow-notice svg{flex-shrink:0;margin-top:1px}.workflow-notice.action-required{color:#b42318}.workflow-notice.informative{color:#64748b}</style><style>.listhead .list-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.list-actions #exportExcel{background:#193b60;color:#fff;border:1px solid #193b60;font-weight:600}.list-actions #exportExcel:disabled{opacity:.6;cursor:wait}.list-actions #exportExcel[hidden]{display:none!important}#excelExportStatus:empty{display:none}#excelExportStatus{margin:8px 0;font-size:13px;overflow-wrap:anywhere}</style><link rel="manifest" href="web-push.webmanifest"><link rel="apple-touch-icon" href="web-push-icon-192.png"><link rel="stylesheet" href="issue-classification.css?v=r16"><link rel="stylesheet" href="in-app-notifications.css?v=r18"><link rel="stylesheet" href="dashboard-overview.css?v=approved-dashboard"></head><body class="qa-auth-loading dashboard-compact"><main class="main">
+.workflow-notice{display:flex;align-items:flex-start;gap:5px;margin-top:5px;font-size:12px;line-height:1.4;white-space:normal}.workflow-notice svg{flex-shrink:0;margin-top:1px}.workflow-notice.action-required{color:#b42318}.workflow-notice.informative{color:#64748b}</style><style>.listhead .list-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.list-actions #exportExcel{background:#193b60;color:#fff;border:1px solid #193b60;font-weight:600}.list-actions #exportExcel:disabled{opacity:.6;cursor:wait}.list-actions #exportExcel[hidden]{display:none!important}#excelExportStatus:empty{display:none}#excelExportStatus{margin:8px 0;font-size:13px;overflow-wrap:anywhere}</style><link rel="manifest" href="web-push.webmanifest"><link rel="apple-touch-icon" href="web-push-icon-192.png"><link rel="stylesheet" href="issue-classification.css?v=r16"><link rel="stylesheet" href="in-app-notifications.css?v=r25"><link rel="stylesheet" href="dashboard-overview.css?v=r25-four-charts"></head><body class="qa-auth-loading dashboard-compact"><main class="main">
 <header><a id="backDashboard" href="dashboard.html?from=all-jobs">← กลับหน้าหลัก</a><h1>Complaint &amp; Action Request Dashboard</h1><div class="qa-inbox-account"><p id="welcome" class="welcome">สวัสดีผู้ใช้งาน</p>
  <div class="qa-inbox-anchor">
   <button id="qaBell" class="qa-bell-button" type="button" aria-label="การแจ้งเตือน" aria-expanded="false" aria-controls="qaInboxPopover">
@@ -92,6 +81,7 @@
   </button>
   <section id="qaInboxPopover" class="qa-inbox-popover" aria-labelledby="qaInboxTitle" hidden>
    <div class="qa-inbox-heading"><h2 id="qaInboxTitle">การแจ้งเตือน</h2><span id="qaInboxCountText" class="qa-inbox-caption"></span></div>
+   <div class="qa-inbox-tools"><button id="qaInboxReadAll" type="button" disabled>แสดงเป็นอ่านทั้งหมด</button></div>
    <p id="qaInboxStatus" class="qa-inbox-empty" role="status">กำลังโหลด…</p>
    <ul id="qaInboxRecent" class="qa-inbox-list"></ul>
    <a class="qa-inbox-all" href="dashboard.html?view=notifications">ดูแจ้งเตือนทั้งหมด</a>
@@ -126,17 +116,19 @@
 <div id="activeJobFilters" aria-label="ตัวกรองที่ใช้อยู่" hidden></div>
 <div id="dashboardOverview">
 <div class="cards"><button class="stat active" data-status="all"><span>ปัญหาทั้งหมด</span><strong id="nTotal">—</strong></button><button class="stat" data-status="IN_PROGRESS"><span>กำลังดำเนินการ</span><strong id="nProgress">—</strong></button><button class="stat" data-status="WAITING_REVIEW"><span>รอตรวจสอบ</span><strong id="nReview">—</strong></button><button class="stat" data-status="CLOSED"><span>สำเร็จ</span><strong id="nDone">—</strong></button><div class="stat damage-overview"><span>มูลค่าความเสียหายรวมปีนี้</span><strong id="nDamage">—</strong><small>บาท</small></div></div>
-<div class="charts"><section class="panel barpanel overview-status-bars"><h2>จำนวนงาน</h2><div id="barLegend" class="legend"></div><div class="bargraph"><div id="axis" class="axis"></div><div id="plot" class="plot"></div></div></section><section class="panel donutpanel overview-status-ring"><h2>สถานะงาน</h2><button id="downloadDashboardImage" class="qa-download-overview" type="button">ดาวน์โหลดรูป</button><div class="donut-layout"><div class="donut-wrap"><div id="donut" class="donut"><div class="donut-center"><strong id="donutTotal">0</strong><span class="donut-title">สถานะงาน</span><small>งาน</small></div></div></div><div id="donutLegend" class="donut-legend"></div></div></section>
+<div class="charts"><section class="panel barpanel overview-status-bars"><h2>จำนวนงานตามแผนก</h2><div id="barLegend" class="legend"></div><div class="bargraph"><div id="axis" class="axis"></div><div id="plot" class="plot"></div></div></section>
  <section class="panel overview-category"><h2>ประเภทปัญหา</h2><div class="overview-category-layout"><div id="issueCategoryChart" class="qa-issue-ring"></div><div id="issueCategoryKey" class="overview-category-key"></div></div></section>
  <section class="panel barpanel overview-classification"><h2>ระดับความรุนแรงตามแผนก</h2><div id="issueSeverityKey" class="legend"></div><div class="bargraph"><div id="severityAxis" class="axis"></div><div id="severityPlot" class="plot"></div></div></section>
  <section class="panel barpanel overview-classification"><h2>ปัญหาเก่า / ใหม่ ตามแผนก</h2><div id="issueOccurrenceKey" class="legend"></div><div class="bargraph"><div id="occurrenceAxis" class="axis"></div><div id="occurrencePlot" class="plot"></div></div></section>
  </div>
- <div class="overview-actions"><div id="overviewExcel"></div><a id="viewAll" class="secondary" href="dashboard.html?view=all">ดูรายการทั้งหมด</a></div>
+ <div class="overview-footer">
+  <div class="overview-actions"><button id="downloadDashboardImage" class="qa-download-overview" type="button">ดาวน์โหลดรูป</button><div id="overviewExcel"></div><a id="viewAll" class="secondary" href="dashboard.html?view=all">ดูรายการทั้งหมด</a></div>
+  <div id="overviewFeedback"><p id="dashboardImageStatus" role="status"></p></div>
+ </div>
 </div>
-<p id="dashboardImageStatus" role="status"></p>
 
 <section id="dashboardList" class="panel listpanel" hidden><div class="listhead"><div><h2 id="listTitle">รายการจากกราฟ</h2></div><div class="list-actions"><button id="exportExcel" class="excel-download" type="button" hidden disabled title="ดาวน์โหลดข้อมูลทุกใบงานแบบรีเฟรชได้">ดาวน์โหลด Excel</button><button id="clearChartFilter" class="secondary" type="button">ล้างตัวกรอง</button></div></div><div class="list-scroll"><div class="list-table"><div class="list-columns"><span class="read-column" title="สถานะการเปิดดูของคุณ">การอ่าน</span><span>เลขที่ปัญหา</span><span class="severity-column" title="ระดับความรุนแรง">ระดับ</span><span>เก่า / ใหม่</span><span>ชื่อลูกค้า</span><span>เครื่อง / Serial</span><span>ปัญหา</span><span>สถานะ</span><span>วันที่แจ้ง</span></div><div id="jobRows"></div></div></div><div class="pagination" id="pagination" hidden><button id="prevPage" type="button" class="secondary">← ก่อนหน้า</button><span id="pageInfo"></span><button id="nextPage" type="button" class="secondary">ถัดไป →</button></div></section><p role="status" aria-live="polite" id="excelExportStatus" class="muted"></p><p role="status" id="feedback" class="muted"></p><dialog id="severityGuide" class="qa-issue-dialog" aria-label="เกณฑ์ระดับความรุนแรง"><b>เกณฑ์ระดับความรุนแรง</b>
  <table><thead><tr><th scope="col">ระดับ</th><th scope="col">ความรุนแรง</th><th scope="col">การจัดการ</th><th scope="col">กำหนดเวลา</th></tr></thead><tbody></tbody></table>
  <form method="dialog"><button class="secondary">ปิด</button></form>
 </dialog>
-</main><script src="in-app-notifications.js?v=r18" defer></script><script src="feature-script.js?v=performance-20261125-r15" defer></script><script src="issue-classification.js?v=r16" defer></script><script src="v41-dashboard.js?v=approved-dashboard" defer></script><script src="dashboard-image-export.js?v=approved-dashboard" defer></script><script src="admin-job-trash.js?v=followup-20261107" defer></script></body></html>
+</main><script src="in-app-notifications.js?v=r25" defer></script><script src="feature-script.js?v=performance-20261125-r15" defer></script><script src="issue-classification.js?v=r16" defer></script><script src="v41-dashboard.js?v=r25-four-charts" defer></script><script src="dashboard-image-export.js?v=r25-four-charts" defer></script><script src="admin-job-trash.js?v=followup-20261107" defer></script></body></html>

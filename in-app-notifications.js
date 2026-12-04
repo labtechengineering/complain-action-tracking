@@ -8,11 +8,12 @@
  const history = get('qaInboxHistory');
  const historyList = get('qaInboxHistoryList');
  const more = get('qaInboxMore');
+ const readAll = get('qaInboxReadAll');
  const historyMode = new URLSearchParams(location.search).get('view') === 'notifications';
  const titles = {
   CREATED:'มีปัญหาใหม่', ACCEPT:'แผนกรับงานแล้ว', REQUEST_APPROVAL:'ส่งให้หัวหน้าแผนกตรวจ',
   APPROVE:'อนุมัติคำตอบแล้ว', HEAD_SEND:'ส่งคำตอบให้ตรวจรับ', RETURN:'หัวหน้าส่งกลับให้แก้ไข',
-  REQUESTER_PASS:'ตรวจรับผ่านและปิดงานแล้ว', REQUESTER_FAIL:'ผู้แจ้งส่งกลับให้แก้ไข',
+  CERTIFICATION_PENDING:'รอคุณรับรอง', REQUESTER_PASS:'ตรวจรับผ่านและปิดงานแล้ว', REQUESTER_FAIL:'ผู้แจ้งส่งกลับให้แก้ไข',
   ADMIN_ROLLBACK:'System Admin ส่งกลับให้แก้ไข', UNRELATED_REQUEST:'ขอเปลี่ยนฝ่ายรับเรื่อง',
   UNRELATED_CONFIRM:'ยืนยันการเปลี่ยนฝ่ายรับเรื่อง', UNRELATED_REJECT:'ไม่อนุมัติการเปลี่ยนฝ่ายรับเรื่อง',
   UNRELATED_CHANGE_RECEIVER:'เปลี่ยนฝ่ายรับเรื่องแล้ว', UNRELATED_RESTORE_ORIGINAL:'คืนงานให้แผนกเดิม'
@@ -20,6 +21,7 @@
  const fieldTitles = {problem:'รายละเอียดปัญหา',analysis:'วิเคราะห์สาเหตุ',fix:'การแก้ปัญหา',prevent:'การป้องกัน'};
  const thaiDate = new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
  let lastItem = null, loading = false, ready = false, refreshNeeded = false;
+ let unreadCount = 0, markingRead = false;
  function node(tag,className,value){
   const result = document.createElement(tag);
   if(className) result.className=className;
@@ -48,6 +50,8 @@
   return li;
  }
  function setCount(count){
+  unreadCount=count;
+  if(readAll)readAll.disabled=markingRead||count<1;
   const badge=get('qaBellCount');
   badge.hidden=count<1;
   badge.textContent=count>99?'99+':String(count);
@@ -103,6 +107,30 @@
   bell.setAttribute('aria-expanded',String(open));
   if(open)void load();
  }
+ async function markAllRead(){
+  if(markingRead||!unreadCount)return;
+  markingRead=true;
+  readAll.disabled=true;
+  readAll.setAttribute('aria-busy','true');
+  try{
+   const {error}=await QA.client.rpc('qa_in_app_notifications_read_all_v1');
+   if(error)throw error;
+   setCount(0);
+   for(const item of [...recent.querySelectorAll('.qa-inbox-entry'),...historyList.querySelectorAll('.qa-inbox-entry')]){
+    if(item.classList.contains('is-read'))continue;
+    item.classList.add('is-read');
+    item.querySelector('.qa-inbox-meta').append(' · อ่านแล้ว');
+   }
+   void load();
+  }catch{
+   get('qaInboxStatus').textContent='บันทึกว่าอ่านทั้งหมดไม่สำเร็จ กรุณาลองอีกครั้ง';
+  }finally{
+   markingRead=false;
+   readAll.disabled=unreadCount<1;
+   readAll.removeAttribute('aria-busy');
+  }
+ }
+ readAll?.addEventListener('click',markAllRead);
  bell.addEventListener('click',()=>show(inbox.hidden));
  more.addEventListener('click',()=>void load(lastItem!==null));
  document.addEventListener('click',event=>{if(!event.target.closest('.qa-inbox-anchor'))show(false);});

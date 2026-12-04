@@ -35,3 +35,7 @@
 #qaInboxMore{margin:12px 0 0}
 html[data-dashboard-view="notifications"] :is(.charts,.cards,#viewAll,#issueSummary,.listpanel,#allJobFilters,#activeJobFilters,#feedback,#excelExportStatus){display:none!important}
 html[data-dashboard-view="notifications"] #backDashboard{display:inline-block!important;color:#255e8b;text-decoration:underline}
+
+.qa-inbox-tools { display: flex; justify-content: flex-end; padding: 0 14px 8px; }
+.qa-inbox-tools #qaInboxReadAll { padding: 4px 0; border: 0; background: transparent; box-shadow: none; color: #245483; font-size: 12px; text-decoration: underline; }
+.qa-inbox-tools #qaInboxReadAll:disabled { color: #597085; opacity: .65; cursor: default; text-decoration: none; }

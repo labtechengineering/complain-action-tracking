@@ -29,7 +29,7 @@ function compareLatestIssueRows(a,b){
 
 let all=[],base=[],selected='all',selectedDept='',page=0,receiverCodes=null,receiverError='',globalAggregate=null,summaryRequest=0,loadRequest=0;const pageSize=20;
 let homeFilter=null,overviewSummary=null;
-let certifiedRows=new Set();
+let certifiedRows=null;
 const chartFields={category:'category_code',severity:'severity_code',occurrence:'occurrence_type'};
 function bangkokKey(j){if(dt(j))return catalogDate.format(new Date(dt(j)));const s=String(j.createdDateTime||'');let m=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:''}
 function weekKey(v){const d=new Date(v+'T12:00:00+07:00');if(isNaN(+d))return '';const day=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-day+3);const first=new Date(Date.UTC(d.getUTCFullYear(),0,4));const n=1+Math.round(((d-first)/86400000-3+(first.getUTCDay()+6)%7)/7);return `${d.getUTCFullYear()}-W${String(n).padStart(2,'0')}`}
@@ -79,9 +79,20 @@ function issueStatusLabel(e,status){
 // status in another department must not satisfy the selected bar segment.
 function rowMatchesChart(e){return e.assignments.some(a=>(!selectedDept||norm(a.department)===norm(selectedDept))&&(selected==='all'||(selected==='CANCELLED'?a.rawStatus===selected:a.chartStatus===selected)));}
 function certificationLabel(entry){
+ if(!certifiedRows)return '';
  const scopes=QAStatus.scope(entry.assignments,{department:selectedDept});
  return scopes.length&&scopes.every(a=>a.rawStatus==='CLOSED'&&certifiedRows.has(a.assignmentId+':'+entry.issue.issue_id))
   ?'<span class="list-certification">✓ รับรองแล้ว</span>':'';
+}
+
+function displayIssueStatus(entry,state){
+ if(!allJobsMode&&QA.profile?.role==='system_admin'&&state==='CLOSED'&&certifiedRows){
+  const scopes=QAStatus.scope(entry.assignments,{department:selectedDept});
+  if(scopes.some(a=>a.rawStatus==='CLOSED'&&a.assignmentId&&!a.unrelatedRequestedAt&&!certifiedRows.has(a.assignmentId+':'+entry.issue.issue_id))){
+   return {label:'รอคุณรับรอง',style:'pending-certification'};
+  }
+ }
+ return {label:issueStatusLabel(entry,state),style:''};
 }
 
 function deptAssignments(j){const p=window.QA?.profile||{}, dept=norm(p.department);const role=String(p.role||'').toLowerCase();
@@ -112,13 +123,26 @@ function render(){base=all.filter(j=>searchMatch(j)&&deptAssignments(j).length>0
  $('nReview').textContent=globalAggregate?counts.WAITING_REVIEW.toLocaleString('th-TH'):'—';
  $('nDone').textContent=globalAggregate?counts.CLOSED.toLocaleString('th-TH'):'—';
  $('nDamage').textContent=overviewSummary?Number(overviewSummary.damage_total_thb).toLocaleString('th-TH',{maximumFractionDigits:2}):'—';
- renderCharts(counts);renderIssueCharts();renderRows();}
+ renderCharts();renderIssueCharts();renderRows();}
 
-function renderCharts(counts){
- const depts=receiverCodes?[...new Set([...receiverCodes,...(globalAggregate?.departments||[]).map(a=>a.department)])]:[];
+function overviewDepartments(){
+ return [...new Set([...(receiverCodes||[]),...['departments','severity','occurrence'].flatMap(key=>
+  ((key==='departments'?globalAggregate:overviewSummary)?.[key]||[]).map(row=>row.department))])];
+}
+function overviewBarPeak(){
+ const totals=new Map();
+ for(const rows of [globalAggregate?.departments,overviewSummary?.severity,overviewSummary?.occurrence]){
+  const counts=new Map();
+  for(const {department,count} of rows||[])counts.set(department,(counts.get(department)||0)+Number(count));
+  for(const [department,total] of counts)totals.set(department,Math.max(totals.get(department)||0,total));
+ }
+ return Math.max(1,...totals.values());
+}
+function renderCharts(){
+ const depts=overviewDepartments();
  const byDept=new Map(depts.map(d=>[d,{IN_PROGRESS:0,WAITING_REVIEW:0,CLOSED:0}]));
  for(const e of globalAggregate?.departments||[]){const x=byDept.get(e.department);if(x&&x[e.status]!==undefined)x[e.status]+=Number(e.count)||0;}
- const max=Math.max(1,...depts.map(d=>Object.values(byDept.get(d)).reduce((x,y)=>x+y,0)));
+ const max=overviewBarPeak();
  const ticks=Math.min(4,max);
  $('axis').innerHTML=Array.from({length:ticks+1},(_,i)=>`<span>${Math.round(max*(ticks-i)/ticks)}</span>`).join('');
  $('barLegend').innerHTML=statuses.map(([s,label,color])=>`<button type="button" class="legend-action" data-chart-status="${s}" title="กรอง ${safe(label)}"><i style="background:${color}"></i>${label}</button>`).join('');
@@ -141,12 +165,6 @@ function renderCharts(counts){
    <button type="button" class="bar-label chart-dept" data-chart-dept="${dept}" title="กรองแผนก ${dept}">${dept}</button>
   </div>`;
  }).join(''):`<div class="empty">${safe(receiverError||'ยังไม่ได้เปิดฝ่ายรับเรื่องใน Settings')}</div>`;
- const countTotal=statuses.reduce((sum,[s])=>sum+(counts[s]||0),0);
- let pos=0;const parts=statuses.map(([s,label,color])=>{const n=counts[s]||0,from=pos;pos+=countTotal?n/countTotal*100:0;return {s,label,color,n,from,to:pos}});
- $('donut').style.background=countTotal?`conic-gradient(${parts.filter(p=>p.n).map(p=>`${p.color} ${p.from}% ${p.to}%`).join(',')})`:'#e4e8ef';
- $('donutTotal').textContent=countTotal.toLocaleString('th-TH');
- $('donutLegend').innerHTML=parts.map(p=>`<button type="button" class="legend-row legend-action" data-chart-status="${p.s}" title="กรอง ${safe(p.label)}"><span><i class="dot" style="background:${p.color}"></i>${p.label}</span><b class="legend-values"><span class="legend-count">${p.n}</span><span class="legend-percent">(${countTotal?(p.n/countTotal*100).toFixed(1):'0.0'}%)</span></b></button>`).join('');
- $('donut').dataset.parts=JSON.stringify(parts.filter(p=>p.n).map(({s,from,to})=>({s,from,to})));
  syncHomeChartSelection();
 }
 
@@ -167,7 +185,7 @@ async function refreshReadStates(){
 window.addEventListener('pageshow',e=>{if(e.persisted&&all.length)refreshReadStates().then(renderRows);});
 
 const chartCategoryNames=new Map();
-const departmentPalette=['#466c9f','#27847f','#8363a7','#ad7048','#5e747c','#8d6f9c','#b96063'];
+const categoryPalette=['#5276ab','#318e84','#9276b6','#d38778','#9baa60','#c491b3','#749bb4'];
 function issueFieldsMatch(entry){
  const severity=$('severityFilter')?.value,occurrence=$('occurrenceFilter')?.value;
  return (!severity||severity===entry.issue.severity_code)
@@ -178,7 +196,7 @@ function extraChartButton(label,key,value,department='',classes='legend-action')
  return `<button type="button" class="${classes}" data-chart-field="${key}" data-chart-value="${safe(value)}" data-chart-dept="${safe(department)}" aria-label="${safe(label)}">${safe(label)}</button>`;
 }
 function drawCategoryRing(){
- const ring=$('issueCategoryChart'),key=$('issueCategoryKey'),colors=departmentPalette;
+ const ring=$('issueCategoryChart'),key=$('issueCategoryKey'),colors=categoryPalette;
  const rows=overviewSummary?.category||[];
  const total=rows.reduce((sum,row)=>sum+Number(row.count),0);
  let end=0;
@@ -200,11 +218,11 @@ function drawCategoryRing(){
 function drawClassificationBars(field,options){
  const name=field==='severity'?'Severity':'Occurrence';
  const rows=overviewSummary?.[field]||[];
- const depts=[...new Set([...(receiverCodes||[]),...rows.map(row=>row.department)])];
+ const depts=overviewDepartments();
  const byDepartment=new Map(depts.map(department=>[department,new Map()]));
  for(const {department,code,count} of rows)byDepartment.get(department).set(code,Number(count));
  const series=Object.entries(options);
- const peak=Math.max(1,...depts.map(department=>series.reduce((total,[code])=>total+(byDepartment.get(department).get(code)||0),0)));
+ const peak=overviewBarPeak();
  const ticks=Math.min(4,peak);
  $(field+'Axis').innerHTML=Array.from({length:ticks+1},(_,index)=>`<span>${Math.round(peak*(ticks-index)/ticks)}</span>`).join('');
  $('issue'+name+'Key').innerHTML=series.map(([code,meta])=>{
@@ -267,7 +285,7 @@ function renderRows(){
  const pageCount=Math.max(1,Math.ceil(filtered.length/count));page=Math.max(0,Math.min(page,pageCount-1));
  const show=filtered.slice(page*count,(page+1)*count);
  $('jobRows').innerHTML=show.length?show.map(e=>{
-  const j=e.job,i=e.issue,st=issueRowStatus(e),status=issueStatusLabel(e,st);
+  const j=e.job,i=e.issue,st=issueRowStatus(e),status=displayIssueStatus(e,st);
   const baseUrl='vnext-job.html?id='+encodeURIComponent(j.jobId)+'&assignments='+encodeURIComponent(e.assignments.map(a=>a.assignmentId).join(','))+(selectedDept?'&department='+encodeURIComponent(selectedDept):'');
   const issuer=j.isRequester||norm(j.fromDepartment)===norm(QA.profile?.department)||QA.profile?.role==='system_admin';
   const catalogLink='vnext-job.html?id='+encodeURIComponent(j.jobId)+'&from=all-jobs&scope='+encodeURIComponent($('dashScope').value);
@@ -282,7 +300,7 @@ function renderRows(){
    const type=n.code.startsWith('unrelated')?'unrelated':n.code.startsWith('rework')?'rework':n.code.startsWith('head')?'head':n.code;
    return '<span class="workflow-notice '+(n.action?'action-required':'informative')+'" data-notice="'+safe(n.code)+'"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(noticePaths[type]||noticePaths.work)+'</svg>'+safe(n.text)+'</span>';
   }).join('');
-  return `<a class="job-row" href="${safe(url)}" title="เปิดปัญหา ${safe(issueCode)}"><span class="read-column">${allJobsMode&&!workflowAssignments.length?'—':readMarker(j,i)}</span><span title="${safe(issueCode)}"><b>${safe(issueCode)}</b></span><span class="severity-column">${renderSeverity(i.severity_code)}</span><span>${occurrenceBadge(i.occurrence_type)}</span><span title="${safe(j.customerName)}">${safe(j.customerName||'ไม่ระบุ')}</span><span title="${safe(j.serialNo)}">${safe(j.serialNo||'—')}</span><span title="${safe(problem)}">${safe(problem)}</span><span class="job-status-cell"><i class="pill ${safe(st)}">${safe(status)}</i>${certificationLabel(e)}${notices}</span><span title="${safe(time)}">${safe(time)}</span></a>`;
+  return `<a class="job-row" href="${safe(url)}" title="เปิดปัญหา ${safe(issueCode)}"><span class="read-column">${allJobsMode&&!workflowAssignments.length?'—':readMarker(j,i)}</span><span title="${safe(issueCode)}"><b>${safe(issueCode)}</b></span><span class="severity-column">${renderSeverity(i.severity_code)}</span><span>${occurrenceBadge(i.occurrence_type)}</span><span title="${safe(j.customerName)}">${safe(j.customerName||'ไม่ระบุ')}</span><span title="${safe(j.serialNo)}">${safe(j.serialNo||'—')}</span><span title="${safe(problem)}">${safe(problem)}</span><span class="job-status-cell"><i class="pill ${safe(st)} ${status.style}">${safe(status.label)}</i>${certificationLabel(e)}${notices}</span><span title="${safe(time)}">${safe(time)}</span></a>`;
  }).join(''):'<div class="empty">ไม่พบรายการปัญหา</div>';
  $('pagination').hidden=filtered.length<=pageSize;$('prevPage').disabled=page===0;$('nextPage').disabled=page>=pageCount-1;$('pageInfo').textContent=`หน้า ${page+1} / ${pageCount}`;
  if(allJobsMode)queueCatalogMetadata(show);
@@ -448,21 +466,16 @@ function bindHomeCharts(){
  document.querySelector('.charts').addEventListener('click',event=>{
   const target=event.target.closest('[data-chart-status],[data-chart-dept],[data-chart-field]');
   if(target){filterHomeFromChart(target.dataset.chartStatus,target.dataset.chartDept,target.dataset.chartField,target.dataset.chartValue);return;}
-  const ring=event.target.closest('#donut,#issueCategoryChart');
-  if(!ring||event.target.closest('.donut-center'))return;
+  const ring=event.target.closest('#issueCategoryChart');
+  if(!ring)return;
   const rect=ring.getBoundingClientRect();
   const x=event.clientX-rect.left-rect.width/2,y=event.clientY-rect.top-rect.height/2;
   const distance=Math.hypot(x,y);
   if(distance<rect.width*.32||distance>rect.width*.52)return;
   const angle=((Math.atan2(x,-y)*180/Math.PI+360)%360)/3.6;
   const parts=JSON.parse(ring.dataset.parts||'[]');
-  if(ring.id==='donut'){
-   const part=parts.find(p=>angle>=p.from&&angle<p.to);
-   if(part)filterHomeFromChart(part.s);
-  }else{
-   const part=parts.find(p=>angle>=p.start&&angle<p.end);
-   if(part)filterHomeFromChart('all','','category',part.code);
-  }
+  const part=parts.find(p=>angle>=p.start&&angle<p.end);
+  if(part)filterHomeFromChart('all','','category',part.code);
  });
  document.querySelectorAll('button.stat').forEach(el=>el.onclick=()=>filterHomeFromChart(el.dataset.status));
  $('clearChartFilter').addEventListener('click',()=>{
@@ -499,6 +512,7 @@ function init(){
   void loadCategoryNames().then(updateCatalogOptions).catch(()=>{});
  }else{
   $('overviewExcel').append($('exportExcel'));
+  $('overviewFeedback').append($('excelExportStatus'),$('feedback'));
   $('viewAll').textContent=profile.role==='system_admin'?'ดูรายการทั้งหมด':'ดูรายการ';
   bindHomeCharts();
   fitDashboardOverview();
@@ -603,12 +617,12 @@ async function refreshReceivers(request){
   receiverCodes=[...new Set(data.filter(x=>x.enabled===true).map(x=>String(x.code||'').trim()).filter(Boolean))];
   receiverError='';
  }catch(e){if(request!==loadRequest)return;receiverError=e.message||String(e);}
- renderCharts(selectedGlobalCounts());renderIssueCharts();
+ renderCharts();renderIssueCharts();
 }
 async function load(){
  const request=++loadRequest;
  visibleCatalogJobs=[];
- certifiedRows.clear();
+ certifiedRows=null;
  void QA.client.rpc('qa_executive_list_v1').then(({data,error})=>{
   if(request!==loadRequest||error||!Array.isArray(data))return;
   certifiedRows=new Set(data.map(([assignment,issue])=>assignment+':'+issue));
