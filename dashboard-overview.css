@@ -224,3 +224,16 @@ html body.dashboard-compact .main.qa-dashboard-image .legend-action { font-size:
 html body.dashboard-compact .main.qa-dashboard-image :is(.bar-label,.bar-total) { font-size: 15px; }
 html body.dashboard-compact .main.qa-dashboard-image .axis { font-size: 14px; }
 .qa-dashboard-image .overview-category-layout .qa-issue-ring > strong { font-size: 20px; }
+
+/* System admin only: show the pending certification notice BELOW green success. */
+.listpanel .job-status-cell > .pending-certification-note {
+ display: block;
+ width: max-content;
+ max-width: 100%;
+ margin-top: 4px;
+ color: #dc2626;
+ font-size: 12px;
+ font-weight: 650;
+ line-height: 1.35;
+ white-space: normal;
+}

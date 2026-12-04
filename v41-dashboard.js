@@ -91,11 +91,13 @@ function waitingForCertification(entry){
   a.rawStatus==='CLOSED'&&a.assignmentId&&!a.unrelatedRequestedAt&&!certifiedRows.has(a.assignmentId+':'+entry.issue.issue_id));
 }
 function displayIssueStatus(entry,state){
- const pending=waitingForCertification(entry);
- const pendingBadge='<i class="pill pending-certification">รอคุณรับรอง</i>';
- if(pending&&state==='CLOSED')return pendingBadge;
+ const isSystemAdmin=String(QA.profile?.role||'').toLowerCase()==='system_admin';
+ const pending=isSystemAdmin&&waitingForCertification(entry);
+ // CLOSED is always displayed as the green success pill. Certification is
+ // supplementary information for system admins, never a replacement status.
  const status='<i class="pill '+safe(state)+'">'+safe(issueStatusLabel(entry,state))+'</i>';
- return status+(pending?pendingBadge:certificationLabel(entry));
+ if(pending)return status+'<span class="pending-certification-note">▣ รอคุณรับรอง</span>';
+ return status+(isSystemAdmin?certificationLabel(entry):'');
 }
 
 function deptAssignments(j){const p=window.QA?.profile||{}, dept=norm(p.department);const role=String(p.role||'').toLowerCase();
