@@ -11,11 +11,7 @@
  const fileDateFormat = new Intl.DateTimeFormat('sv-SE',{dateStyle:'short',timeStyle:'medium',timeZone:timezone});
 
  // Convert the same chart sectors to a bitmap for the screenshot renderer.
- function donutImage(charts){
-  const donut = charts.querySelector('#donut');
-  const colors = new Map([...charts.querySelectorAll('#donutLegend [data-chart-status]')]
-   .map(item => [item.dataset.chartStatus,item.querySelector('.dot').style.backgroundColor]));
-  const parts = JSON.parse(donut.dataset.parts || '[]');
+ function donutImage(donut,parts){
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = canvasSize;
   const ctx = canvas.getContext('2d');
@@ -25,15 +21,26 @@
   ctx.beginPath();
   ctx.arc(center,center,center,0,2*Math.PI);
   ctx.fill();
-  for(const part of parts){
-   ctx.fillStyle = colors.get(part.s)||'#e4e8ef';
+  for(const {color,from,to} of parts){
+   ctx.fillStyle = color||'#e4e8ef';
    ctx.beginPath();
    ctx.moveTo(center,center);
-   ctx.arc(center,center,center,toAngle(part.from),toAngle(part.to));
+   ctx.arc(center,center,center,toAngle(from),toAngle(to));
    ctx.closePath();
    ctx.fill();
   }
-  donut.style.background = 'url("' + canvas.toDataURL('image/png') + '") center / 100% 100% no-repeat';
+  const image='url("'+canvas.toDataURL('image/png')+'") center / 100% 100% no-repeat';
+  if(donut.id==='issueCategoryChart')donut.style.setProperty('--issue-ring',image);
+  else donut.style.background=image;
+ }
+
+ function drawDonuts(charts){
+  const status = charts.querySelector('#donut');
+  const colors = new Map([...charts.querySelectorAll('#donutLegend [data-chart-status]')]
+   .map(item => [item.dataset.chartStatus,item.querySelector('.dot').style.backgroundColor]));
+  const category=charts.querySelector('#issueCategoryChart');
+  donutImage(status,JSON.parse(status.dataset.parts||'[]').map(part=>({...part,color:colors.get(part.s)})));
+  donutImage(category,JSON.parse(category.dataset.parts||'[]').map(part=>({color:part.color,from:part.start,to:part.end})));
  }
 
  function snapshot(clickedAt){
@@ -50,7 +57,7 @@
   cards.querySelectorAll('.theme-stat-icon svg').forEach((icon,index)=>icon.setAttribute('stroke',iconColors[index]));
   const charts = main.querySelector('.charts').cloneNode(true);
   charts.querySelector('#downloadDashboardImage').remove();
-  donutImage(charts);
+  drawDonuts(charts);
   return [header,cards,charts];
  }
 
@@ -72,7 +79,7 @@
 
  button.addEventListener('click',async()=>{
   if(button.disabled)return;
-  if(main.querySelector('#nTotal')?.textContent==='—'){
+  if(['#nTotal','#nDamage'].some(selector=>main.querySelector(selector)?.textContent==='—')){
    status.textContent='กรุณารอให้ข้อมูลกราฟโหลดก่อนดาวน์โหลดรูป';
    return;
   }

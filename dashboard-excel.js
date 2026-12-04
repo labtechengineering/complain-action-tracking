@@ -20,7 +20,7 @@ function cell(value,key,ref,header=false){
  const text=typeof value==='object'?JSON.stringify(value):String(value);if(text.length>32767)throw Error('ข้อความยาวเกินขีดจำกัดหนึ่งเซลล์ของ Excel: '+key);
  return `<c r="${ref}" t="inlineStr" s="2"><is><t xml:space="preserve">${xml(text)}</t></is></c>`;
 }
-function makeXlsx(sheets){
+function makeXlsx(sheets,formula){
  if(!excelZip||typeof excelZip.zipSync!=='function')throw Error('โหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ กรุณารีเฟรชหน้าเว็บ');
  const files={},put=(p,s)=>files[p]=excelZip.strToU8(s),ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
  const actual=[];for(const s of sheets){for(let i=0;i<Math.max(1,s.rows.length);i+=1048575)actual.push({...s,name:s.name+(i?' '+(Math.floor(i/1048575)+1):''),rows:s.rows.slice(i,i+1048575)});}
@@ -36,6 +36,12 @@ function makeXlsx(sheets){
  put('xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${actual.map((s,i)=>`<sheet name="${xml(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`);
  put('xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${actual.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${actual.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
  put('xl/styles.xml',`<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${ns}"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Tahoma"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Tahoma"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF193B60"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+ if(formula){
+  const sheet=actual[0];
+  if(actual.length!==1)throw Error('จำนวนใบงานเกินขีดจำกัดสำหรับตาราง Excel เดียว');
+  const columns=sheet.keys.map(key=>[key,names[key]||key]);
+  QAExcelRefresh.attachToWorkbook({zip:excelZip,files,formula,columns,lastColumn:col(columns.length-1),rowCount:sheet.rows.length});
+ }
  return excelZip.zipSync(files,{level:6});
 }
 const formColumns=[
@@ -107,13 +113,54 @@ async function fetchRecords(onProgress){
   if(!data.has_more)return {records,scope,asOf};if(!data.next_cursor||data.next_cursor===cursor||!data.jobs.length)throw Error('อ่านหน้าถัดไปไม่สำเร็จ ยังไม่ได้สร้างไฟล์');cursor=data.next_cursor;
  }
 }
-async function download(){const button=$('exportExcel'),note=$('excelExportStatus');if(button.disabled)return;button.disabled=true;button.setAttribute('aria-busy','true');note.textContent='กำลังเตรียมข้อมูล Excel...';
- try{const result=await fetchRecords(n=>note.textContent='อ่านข้อมูลแล้ว '+n.toLocaleString('th-TH')+' ใบงาน...');
-  let categories={};try{const {data,error}=await QA.client.from('qa_settings').select('code,name').eq('setting_type','CATEGORY').range(0,9999);if(!error)categories=Object.fromEntries((data||[]).map(r=>[r.code,r.name]));}catch{};
-  note.textContent='กำลังสร้างไฟล์ Excel '+result.records.length.toLocaleString('th-TH')+' ใบงาน...';
-  const bytes=makeXlsx(workbookData(result.records,result.scope,result.asOf,categories)),blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;
-  const stamp=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());a.download='Complain_Job_Form_'+String(result.scope).replace(/[^a-zA-Z0-9ก-๙_-]/g,'_')+'_'+stamp+'.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);note.textContent='สร้างไฟล์ Excel แล้ว '+result.records.length.toLocaleString('th-TH')+' ใบงาน';
- }catch(e){note.textContent='ดาวน์โหลด Excel ไม่สำเร็จ: '+(e.message||String(e));}finally{button.disabled=false;button.removeAttribute('aria-busy');}}
+async function fetchSharedRows(onProgress){
+ const rows=[],seen=new Set();
+ let after=null,asOf=null,accessKey=null;
+ for(;;){
+  const {data,error}=await QA.client.rpc('qa_workbook_download_v1',{p_after:after,p_as_of:asOf});
+  if(error){
+   if(['PGRST202','42883'].includes(error.code))throw Error('กรุณารัน SQL สำหรับ Excel แบบรีเฟรชก่อนดาวน์โหลด');
+   throw error;
+  }
+  if(data?.schema_version!==1||!Array.isArray(data.rows)||!data.as_of||typeof data.has_more!=='boolean'){
+   throw Error('ข้อมูลสำหรับ Excel ไม่ครบหรือรูปแบบไม่ถูกต้อง');
+  }
+  if(!asOf){asOf=data.as_of;accessKey=data.access_key;}
+  if(asOf!==data.as_of||!accessKey)throw Error('ข้อมูลส่งออกเปลี่ยนระหว่างดาวน์โหลด กรุณาลองใหม่');
+  for(const row of data.rows){
+   if(!row.car_code||seen.has(row.car_code))throw Error('พบเลขใบงานซ้ำหรือข้อมูลไม่ครบ');
+   seen.add(row.car_code);rows.push(row);
+  }
+  onProgress(rows.length);
+  if(!data.has_more)return {rows,accessKey};
+  if(!data.next_cursor||data.next_cursor===after||!data.rows.length)throw Error('อ่านหน้าถัดไปไม่สำเร็จ');
+  after=data.next_cursor;
+ }
+}
+async function download(){
+ const button=$('exportExcel'),note=$('excelExportStatus');
+ if(button.disabled)return;
+ button.disabled=true;button.setAttribute('aria-busy','true');note.textContent='กำลังเตรียม Excel แบบรีเฟรชได้...';
+ try{
+  if(!window.QAExcelRefresh)await QAFeatureScript.load('excel-refresh-query.js?v=r24');
+  const {rows,accessKey}=await fetchSharedRows(n=>note.textContent='อ่านข้อมูลแล้ว '+n.toLocaleString('th-TH')+' ใบงาน...');
+  if(rows.length>1048575)throw Error('จำนวนใบงานเกินขีดจำกัดสำหรับตาราง Excel เดียว');
+  const config=window.QA_CONFIG||{};
+  const columns=formColumns.map(([key,title])=>[key,title]);
+  const formula=QAExcelRefresh.buildFormula({
+   endpoint:new URL('/rest/v1/rpc/qa_workbook_page_v1',config.supabaseUrl).href,
+   apiKey:String(config.publishableKey||config.supabaseAnonKey||config.anonKey||'').trim(),accessKey,columns
+  });
+  const sheet={name:'ข้อมูลใบงาน',keys:columns.map(([key])=>key),widths:Object.fromEntries(formColumns.map(([key,,width])=>[key,width])),rows};
+  const bytes=makeXlsx([sheet],formula),blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  const stamp=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  a.href=url;a.download='Complain_Job_Form_ALL_'+stamp+'.xlsx';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  note.textContent='สร้าง Excel แบบรีเฟรชได้แล้ว '+rows.length.toLocaleString('th-TH')+' ใบงาน';
+ }catch(e){note.textContent='ดาวน์โหลด Excel ไม่สำเร็จ: '+(e.message||String(e));}
+ finally{button.disabled=false;button.removeAttribute('aria-busy');}
+}
 window.QAExcelExport=Object.freeze({makeXlsx,workbookData,fetchRecords,download});
 })();
 

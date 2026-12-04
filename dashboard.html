@@ -12,7 +12,7 @@
  .qa-dashboard-image-time{font-size:13px;color:#365570;white-space:nowrap}
  #viewAll{display:inline-flex;align-items:center;padding:8px 12px;text-decoration:none}
  #backDashboard,#allJobFilters[hidden]{display:none!important}
- html[data-dashboard-view="all"] :is(.charts,.cards,#viewAll,#issueSummary){display:none!important}
+ html[data-dashboard-view="all"] #dashboardOverview{display:none!important}
  html[data-dashboard-view="all"] #backDashboard{display:inline-block!important;margin-bottom:8px;color:#255e8b;text-decoration:underline}
  #allJobFilters.controls{display:flex;justify-content:flex-start;align-items:flex-end;gap:8px}
  #allJobFilters [hidden],#activeJobFilters[hidden]{display:none!important}
@@ -32,13 +32,6 @@
  .dashboard-compact .bar-fill .bar-stack{width:100%;max-width:none;height:100%}
  .dashboard-compact .bar-fill .bar-total{position:absolute;inset-inline-start:50%;bottom:100%;transform:translateX(-50%);height:20px;line-height:20px;padding:0;z-index:1}
  .dashboard-compact .bar-rail .bar-segment{min-height:0}
- #issueSummary{margin:7px 0 0;padding:0;border:0;background:transparent}
- #issueSummary>summary{width:max-content;max-width:100%;padding:3px 5px;list-style-position:inside;font-size:13px;font-weight:600!important;color:inherit}
- #issueSummary[open]{padding:7px 10px 10px;border:1px solid #e2e8f0;background:#fff;color:#24354b}
- #issueSummary[open] .qa-issue-ring{--qa-issue-surface:#fff}
- @media(max-width:1000px){
-  .dashboard-compact .charts{--qa-dashboard-chart-height:270px}
- }
  @media(max-width:480px){
   #allJobFilters .job-filter{flex:1 1 130px}
   #allJobFilters .job-filter :is(select,input){width:100%}
@@ -58,7 +51,7 @@
 .listpanel .list-table:has(.trash-row) .list-columns{margin-inline-end:64px;}
 .listpanel .list-columns,.listpanel .job-row{
   display:grid!important;
-  grid-template-columns:48px minmax(175px,1.55fr) 46px minmax(105px,0.9fr) minmax(130px,1.2fr) minmax(98px,0.9fr) minmax(195px,2.3fr) minmax(142px,1.35fr) minmax(142px,1.2fr)!important;
+  grid-template-columns:48px minmax(175px,1.55fr) 46px minmax(94px,.7fr) minmax(105px,0.9fr) minmax(130px,1.2fr) minmax(195px,2.3fr) minmax(142px,1.35fr) minmax(142px,1.2fr)!important;
   align-items:center;
   column-gap:12px;
 }
@@ -67,7 +60,7 @@
  .listpanel .list-table{min-width:980px;}
  .listpanel .list-table:has(.trash-row){min-width:1044px;}
  .listpanel .list-columns,.listpanel .job-row{
-  grid-template-columns:42px minmax(135px,1.25fr) 42px minmax(80px,.8fr) minmax(104px,1fr) minmax(85px,.85fr) minmax(145px,2fr) minmax(100px,1fr) minmax(124px,1fr)!important;
+  grid-template-columns:42px minmax(135px,1.25fr) 42px minmax(86px,.75fr) minmax(80px,.8fr) minmax(104px,1fr) minmax(145px,2fr) minmax(100px,1fr) minmax(124px,1fr)!important;
   column-gap:8px;
  }
 }
@@ -91,7 +84,7 @@
 .listpanel .read-column{display:flex;align-items:center;justify-content:center;font-size:11px}
 .read-state{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;flex-shrink:0}
 .read-state.unread{background:#e9f0f8;color:#375b81}.read-state.read{color:#8a98a9}.read-state.unknown{color:#94a3b8}
-.workflow-notice{display:flex;align-items:flex-start;gap:5px;margin-top:5px;font-size:12px;line-height:1.4;white-space:normal}.workflow-notice svg{flex-shrink:0;margin-top:1px}.workflow-notice.action-required{color:#b42318}.workflow-notice.informative{color:#64748b}</style><style>.listhead .list-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.list-actions #exportExcel{background:#193b60;color:#fff;border:1px solid #193b60;font-weight:600}.list-actions #exportExcel:disabled{opacity:.6;cursor:wait}.list-actions #exportExcel[hidden]{display:none!important}#excelExportStatus:empty{display:none}#excelExportStatus{margin:8px 0;font-size:13px;overflow-wrap:anywhere}</style><link rel="manifest" href="web-push.webmanifest"><link rel="apple-touch-icon" href="web-push-icon-192.png"><link rel="stylesheet" href="issue-classification.css?v=r16"><link rel="stylesheet" href="in-app-notifications.css?v=r18"></head><body class="qa-auth-loading dashboard-compact"><main class="main">
+.workflow-notice{display:flex;align-items:flex-start;gap:5px;margin-top:5px;font-size:12px;line-height:1.4;white-space:normal}.workflow-notice svg{flex-shrink:0;margin-top:1px}.workflow-notice.action-required{color:#b42318}.workflow-notice.informative{color:#64748b}</style><style>.listhead .list-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.list-actions #exportExcel{background:#193b60;color:#fff;border:1px solid #193b60;font-weight:600}.list-actions #exportExcel:disabled{opacity:.6;cursor:wait}.list-actions #exportExcel[hidden]{display:none!important}#excelExportStatus:empty{display:none}#excelExportStatus{margin:8px 0;font-size:13px;overflow-wrap:anywhere}</style><link rel="manifest" href="web-push.webmanifest"><link rel="apple-touch-icon" href="web-push-icon-192.png"><link rel="stylesheet" href="issue-classification.css?v=r16"><link rel="stylesheet" href="in-app-notifications.css?v=r18"><link rel="stylesheet" href="dashboard-overview.css?v=approved-dashboard"></head><body class="qa-auth-loading dashboard-compact"><main class="main">
 <header><a id="backDashboard" href="dashboard.html?from=all-jobs">← กลับหน้าหลัก</a><h1>Complaint &amp; Action Request Dashboard</h1><div class="qa-inbox-account"><p id="welcome" class="welcome">สวัสดีผู้ใช้งาน</p>
  <div class="qa-inbox-anchor">
   <button id="qaBell" class="qa-bell-button" type="button" aria-label="การแจ้งเตือน" aria-expanded="false" aria-controls="qaInboxPopover">
@@ -131,20 +124,19 @@
  <button id="refresh" type="button">แสดงข้อมูล</button></div>
 </div>
 <div id="activeJobFilters" aria-label="ตัวกรองที่ใช้อยู่" hidden></div>
-<div class="cards"><button class="stat active" data-status="all"><span>ปัญหาทั้งหมด</span><strong id="nTotal">—</strong></button><button class="stat" data-status="IN_PROGRESS"><span>กำลังดำเนินการ</span><strong id="nProgress">—</strong></button><button class="stat" data-status="WAITING_REVIEW"><span>รอตรวจสอบ</span><strong id="nReview">—</strong></button><button class="stat" data-status="CLOSED"><span>สำเร็จ</span><strong id="nDone">—</strong></button></div>
-<div class="charts"><section class="panel barpanel"><h2>จำนวนงาน</h2><div id="barLegend" class="legend"></div><div class="bargraph"><div id="axis" class="axis"></div><div id="plot" class="plot"></div></div></section><section class="panel donutpanel"><h2>สถานะงาน</h2><button id="downloadDashboardImage" class="qa-download-overview" type="button">ดาวน์โหลดรูป</button><div class="donut-layout"><div class="donut-wrap"><div id="donut" class="donut"><div class="donut-center"><strong id="donutTotal">0</strong><span class="donut-title">สถานะงาน</span><small>งาน</small></div></div></div><div id="donutLegend" class="donut-legend"></div></div></section></div>
-<p id="dashboardImageStatus" role="status"></p>
-<details id="issueSummary" class="qa-issue-summary">
- <summary>สรุปปัญหา</summary>
- <div class="qa-issue-charts">
-  <section class="qa-issue-chart qa-category-chart"><h3>ประเภทปัญหาตามแผนก</h3><div id="issueCategoryChart"></div><div id="issueCategoryKey" class="qa-category-key"></div></section>
-  <section class="qa-issue-chart"><h3>ระดับความรุนแรง</h3><div id="issueSeverityRing" class="qa-issue-ring"></div><div id="issueSeverityKey" class="qa-issue-ring-key"></div></section>
-  <section class="qa-issue-chart"><h3>ปัญหาเก่า / ใหม่</h3><div id="issueOccurrenceRing" class="qa-issue-ring"></div><div id="issueOccurrenceKey" class="qa-issue-ring-key"></div></section>
+<div id="dashboardOverview">
+<div class="cards"><button class="stat active" data-status="all"><span>ปัญหาทั้งหมด</span><strong id="nTotal">—</strong></button><button class="stat" data-status="IN_PROGRESS"><span>กำลังดำเนินการ</span><strong id="nProgress">—</strong></button><button class="stat" data-status="WAITING_REVIEW"><span>รอตรวจสอบ</span><strong id="nReview">—</strong></button><button class="stat" data-status="CLOSED"><span>สำเร็จ</span><strong id="nDone">—</strong></button><div class="stat damage-overview"><span>มูลค่าความเสียหายรวมปีนี้</span><strong id="nDamage">—</strong><small>บาท</small></div></div>
+<div class="charts"><section class="panel barpanel overview-status-bars"><h2>จำนวนงาน</h2><div id="barLegend" class="legend"></div><div class="bargraph"><div id="axis" class="axis"></div><div id="plot" class="plot"></div></div></section><section class="panel donutpanel overview-status-ring"><h2>สถานะงาน</h2><button id="downloadDashboardImage" class="qa-download-overview" type="button">ดาวน์โหลดรูป</button><div class="donut-layout"><div class="donut-wrap"><div id="donut" class="donut"><div class="donut-center"><strong id="donutTotal">0</strong><span class="donut-title">สถานะงาน</span><small>งาน</small></div></div></div><div id="donutLegend" class="donut-legend"></div></div></section>
+ <section class="panel overview-category"><h2>ประเภทปัญหา</h2><div class="overview-category-layout"><div id="issueCategoryChart" class="qa-issue-ring"></div><div id="issueCategoryKey" class="overview-category-key"></div></div></section>
+ <section class="panel barpanel overview-classification"><h2>ระดับความรุนแรงตามแผนก</h2><div id="issueSeverityKey" class="legend"></div><div class="bargraph"><div id="severityAxis" class="axis"></div><div id="severityPlot" class="plot"></div></div></section>
+ <section class="panel barpanel overview-classification"><h2>ปัญหาเก่า / ใหม่ ตามแผนก</h2><div id="issueOccurrenceKey" class="legend"></div><div class="bargraph"><div id="occurrenceAxis" class="axis"></div><div id="occurrencePlot" class="plot"></div></div></section>
  </div>
-</details>
+ <div class="overview-actions"><div id="overviewExcel"></div><a id="viewAll" class="secondary" href="dashboard.html?view=all">ดูรายการทั้งหมด</a></div>
+</div>
+<p id="dashboardImageStatus" role="status"></p>
 
-<section class="panel listpanel"><div class="listhead"><div><h2 id="listTitle">ปัญหาแจ้งล่าสุด</h2></div><div class="list-actions"><button id="exportExcel" class="excel-download" type="button" hidden disabled title="ดาวน์โหลดทุกช่วงเวลา ตามสิทธิ์ของคุณ">ดาวน์โหลด Excel</button><a id="viewAll" class="secondary" href="dashboard.html?view=all">ดูงานทั้งหมด</a></div></div><div class="list-scroll"><div class="list-table"><div class="list-columns"><span class="read-column" title="สถานะการเปิดดูของคุณ">การอ่าน</span><span>เลขที่ปัญหา</span><span class="severity-column" title="ระดับความรุนแรง">ระดับ</span><span>ชื่อลูกค้า</span><span>เครื่อง / Serial</span><span>จาก → ถึงแผนก</span><span>ปัญหา</span><span>สถานะ</span><span>วันที่แจ้ง</span></div><div id="jobRows"></div></div></div><div class="pagination" id="pagination" hidden><button id="prevPage" type="button" class="secondary">← ก่อนหน้า</button><span id="pageInfo"></span><button id="nextPage" type="button" class="secondary">ถัดไป →</button></div></section><p role="status" aria-live="polite" id="excelExportStatus" class="muted"></p><p role="status" id="feedback" class="muted"></p><dialog id="severityGuide" class="qa-issue-dialog" aria-label="เกณฑ์ระดับความรุนแรง"><b>เกณฑ์ระดับความรุนแรง</b>
+<section id="dashboardList" class="panel listpanel" hidden><div class="listhead"><div><h2 id="listTitle">รายการจากกราฟ</h2></div><div class="list-actions"><button id="exportExcel" class="excel-download" type="button" hidden disabled title="ดาวน์โหลดข้อมูลทุกใบงานแบบรีเฟรชได้">ดาวน์โหลด Excel</button><button id="clearChartFilter" class="secondary" type="button">ล้างตัวกรอง</button></div></div><div class="list-scroll"><div class="list-table"><div class="list-columns"><span class="read-column" title="สถานะการเปิดดูของคุณ">การอ่าน</span><span>เลขที่ปัญหา</span><span class="severity-column" title="ระดับความรุนแรง">ระดับ</span><span>เก่า / ใหม่</span><span>ชื่อลูกค้า</span><span>เครื่อง / Serial</span><span>ปัญหา</span><span>สถานะ</span><span>วันที่แจ้ง</span></div><div id="jobRows"></div></div></div><div class="pagination" id="pagination" hidden><button id="prevPage" type="button" class="secondary">← ก่อนหน้า</button><span id="pageInfo"></span><button id="nextPage" type="button" class="secondary">ถัดไป →</button></div></section><p role="status" aria-live="polite" id="excelExportStatus" class="muted"></p><p role="status" id="feedback" class="muted"></p><dialog id="severityGuide" class="qa-issue-dialog" aria-label="เกณฑ์ระดับความรุนแรง"><b>เกณฑ์ระดับความรุนแรง</b>
  <table><thead><tr><th scope="col">ระดับ</th><th scope="col">ความรุนแรง</th><th scope="col">การจัดการ</th><th scope="col">กำหนดเวลา</th></tr></thead><tbody></tbody></table>
  <form method="dialog"><button class="secondary">ปิด</button></form>
 </dialog>
-</main><script src="in-app-notifications.js?v=r18" defer></script><script src="feature-script.js?v=performance-20261125-r15" defer></script><script src="issue-classification.js?v=r16" defer></script><script src="v41-dashboard.js?v=r18-in-app" defer></script><script src="dashboard-image-export.js?v=r19-dashboard-image" defer></script><script src="admin-job-trash.js?v=followup-20261107" defer></script></body></html>
+</main><script src="in-app-notifications.js?v=r18" defer></script><script src="feature-script.js?v=performance-20261125-r15" defer></script><script src="issue-classification.js?v=r16" defer></script><script src="v41-dashboard.js?v=approved-dashboard" defer></script><script src="dashboard-image-export.js?v=approved-dashboard" defer></script><script src="admin-job-trash.js?v=followup-20261107" defer></script></body></html>

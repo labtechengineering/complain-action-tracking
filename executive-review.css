@@ -1,0 +1,21 @@
+#executiveStep[hidden] { display: none !important; }
+#jobTracker .tracker-stages.has-executive-step { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#jobTracker .tracker-stages.has-executive-step::before { left: 10%; right: 10%; }
+#jobTracker .tracker-stages.has-executive-step::after { left: 10%; max-width: 60%; }
+#jobTracker #executiveStep { background: none; border: 0; box-shadow: none; cursor: pointer; }
+#jobTracker #executiveStep:disabled { cursor: default; }
+#jobTracker #executiveStep.ready .track-node { color: #14714e; border-color: #75ba9d; background: #eaf8f1; }
+.executive-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-block: 12px 0; }
+.executive-actions button { padding: 6px 12px; font-size: 13px; white-space: nowrap; }
+body .executive-actions .executive-certify { min-width: 76px; color: #fff; background: #13734f; border: 1px solid #13734f; font-weight: 700; }
+body .executive-actions .executive-certify:is(:hover, :focus-visible) { color: #fff; background: #0c5b3d; }
+.executive-certified { color: #126246; font-weight: 700; padding: 6px 3px; }
+.executive-dialog { border: 1px solid #c4d3e4; border-radius: 12px; width: min(500px, calc(100vw - 24px)); box-sizing: border-box; padding: 18px; }
+.executive-dialog::backdrop { background: #172c4b66; }
+.executive-dialog form { display: grid; gap: 8px; }
+.executive-dialog :is(h3,p) { margin: 0; }
+.executive-dialog fieldset { padding: 7px 10px 10px; margin: 0; border: 1px solid #c4d3e4; border-radius: 8px; }
+.executive-dialog fieldset label { display: block; margin: 4px 0; }
+.executive-dialog :is(textarea, select) { display: block; width: 100%; margin-top: 4px; box-sizing: border-box; }
+.executive-error { color: #a12731; }
+.executive-error:empty { display: none; }
