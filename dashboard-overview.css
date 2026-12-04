@@ -110,6 +110,7 @@ html .dashboard-compact .main.qa-dashboard-image .charts > .panel {
  aspect-ratio: 1;
  margin-block: 0;
 }
+.overview-category-layout .qa-issue-ring > strong { width: 54%; }
 
 @container (max-width: 210px) {
  .overview-category-layout { display: flex; flex-direction: column; justify-content: center; gap: 6px; }

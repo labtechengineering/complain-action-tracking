@@ -129,26 +129,16 @@ function overviewDepartments(){
  return [...new Set([...(receiverCodes||[]),...['departments','severity','occurrence'].flatMap(key=>
   ((key==='departments'?globalAggregate:overviewSummary)?.[key]||[]).map(row=>row.department))])];
 }
-function overviewBarPeak(){
- const totals=new Map();
- for(const rows of [globalAggregate?.departments,overviewSummary?.severity,overviewSummary?.occurrence]){
-  const counts=new Map();
-  for(const {department,count} of rows||[])counts.set(department,(counts.get(department)||0)+Number(count));
-  for(const [department,total] of counts)totals.set(department,Math.max(totals.get(department)||0,total));
- }
- return Math.max(1,...totals.values());
-}
 function renderCharts(){
  const depts=overviewDepartments();
  const byDept=new Map(depts.map(d=>[d,{IN_PROGRESS:0,WAITING_REVIEW:0,CLOSED:0}]));
  for(const e of globalAggregate?.departments||[]){const x=byDept.get(e.department);if(x&&x[e.status]!==undefined)x[e.status]+=Number(e.count)||0;}
- const max=overviewBarPeak();
- const ticks=Math.min(4,max);
- $('axis').innerHTML=Array.from({length:ticks+1},(_,i)=>`<span>${Math.round(max*(ticks-i)/ticks)}</span>`).join('');
+ const totals=new Map(depts.map(department=>[department,Object.values(byDept.get(department)).reduce((sum,count)=>sum+count,0)]));
+ const peak=Math.max(1,...totals.values());
  $('barLegend').innerHTML=statuses.map(([s,label,color])=>`<button type="button" class="legend-action" data-chart-status="${s}" title="กรอง ${safe(label)}"><i style="background:${color}"></i>${label}</button>`).join('');
  $('plot').innerHTML=depts.length?depts.map(department=>{
   const counts=byDept.get(department);
-  const total=Object.values(counts).reduce((sum,count)=>sum+count,0);
+  const total=totals.get(department);
   const dept=safe(department);
   const segments=statuses.map(([status,label,color])=>{
    const count=counts[status]||0;
@@ -158,7 +148,7 @@ function renderCharts(){
     style="background:${color};height:${count/total*100}%"></button>`;
   }).join('');
   return `<div class="bar-item">
-   <div class="bar-rail"><div class="bar-fill" style="height:${total/max*100}%">
+   <div class="bar-rail"><div class="bar-fill" style="height:${total/peak*100}%">
     <button type="button" class="bar-total chart-dept" data-chart-dept="${dept}" title="กรองแผนก ${dept}">${total}</button>
     <div class="bar-stack">${segments}</div>
    </div></div>
@@ -185,7 +175,7 @@ async function refreshReadStates(){
 window.addEventListener('pageshow',e=>{if(e.persisted&&all.length)refreshReadStates().then(renderRows);});
 
 const chartCategoryNames=new Map();
-const categoryPalette=['#5276ab','#318e84','#9276b6','#d38778','#9baa60','#c491b3','#749bb4'];
+const categoryPalette=['#316ce0','#008d9d','#8547c7','#e96b4c','#89ad29','#d94f91','#375d7f'];
 function issueFieldsMatch(entry){
  const severity=$('severityFilter')?.value,occurrence=$('occurrenceFilter')?.value;
  return (!severity||severity===entry.issue.severity_code)
@@ -222,7 +212,9 @@ function drawClassificationBars(field,options){
  const byDepartment=new Map(depts.map(department=>[department,new Map()]));
  for(const {department,code,count} of rows)byDepartment.get(department).set(code,Number(count));
  const series=Object.entries(options);
- const peak=overviewBarPeak();
+ const totals=new Map(depts.map(department=>[department,series.reduce((sum,[code])=>
+  sum+(byDepartment.get(department).get(code)||0),0)]));
+ const peak=Math.max(1,...totals.values());
  const ticks=Math.min(4,peak);
  $(field+'Axis').innerHTML=Array.from({length:ticks+1},(_,index)=>`<span>${Math.round(peak*(ticks-index)/ticks)}</span>`).join('');
  $('issue'+name+'Key').innerHTML=series.map(([code,meta])=>{
@@ -230,7 +222,7 @@ function drawClassificationBars(field,options){
   return `<button type="button" class="legend-action" data-chart-field="${field}" data-chart-value="${code}"><i style="background:${meta.color}"></i>${label}</button>`;
  }).join('');
  $(field+'Plot').innerHTML=depts.map(department=>{
-  const counts=byDepartment.get(department),total=series.reduce((sum,[code])=>sum+(counts.get(code)||0),0);
+  const counts=byDepartment.get(department),total=totals.get(department);
   const segments=series.map(([code,meta])=>{
    const count=counts.get(code);
    if(!count)return '';
@@ -471,7 +463,8 @@ function bindHomeCharts(){
   const rect=ring.getBoundingClientRect();
   const x=event.clientX-rect.left-rect.width/2,y=event.clientY-rect.top-rect.height/2;
   const distance=Math.hypot(x,y);
-  if(distance<rect.width*.32||distance>rect.width*.52)return;
+  const holeWidth=ring.querySelector('strong')?.getBoundingClientRect().width||0;
+  if(distance<holeWidth/2||distance>rect.width/2)return;
   const angle=((Math.atan2(x,-y)*180/Math.PI+360)%360)/3.6;
   const parts=JSON.parse(ring.dataset.parts||'[]');
   const part=parts.find(p=>angle>=p.start&&angle<p.end);
