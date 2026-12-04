@@ -336,10 +336,33 @@ function captureDetailFocus(){
   sourceOpen:[...document.querySelectorAll('.issue-department-group')].filter(g=>g._sourceDisclosure?.open).map(g=>g.dataset.assignment),
   historyOpen:[...document.querySelectorAll('[data-round-key][open]')].map(n=>n.dataset.roundKey)};
 }
+function nextDetailStep(a,issue){
+ if(!a||a._catalogRead||detail._catalogOnly)return null;
+ const q=QAWorkflow.permissions(QA.profile,detail,a,{legacyLocked:a._legacyLocked===true});
+ if(q.canResolveUnrelated)return {text:'รอคุณพิจารณาแผนกรับผิดชอบ',selector:'.unrelated-routing button'};
+ if(q.canFinalReview)return {text:'รอคุณตรวจรับงาน',selector:'[data-response-action="REQUESTER_PASS"]',review:true};
+ if(q.canApprove)return {text:'รอคุณอนุมัติ',selector:'[data-response-action="APPROVE"]',review:true};
+ if(q.canAccept&&!q.system)return {text:'รอคุณรับงาน',selector:'[data-response-action="ACCEPT"]'};
+ if(q.canEdit)return {text:'รอคุณดำเนินการ',selector:'[data-guide-edit], [data-response-action="SUBMIT"], [data-response-action="HEAD_SEND"], [data-response-action="REQUEST_APPROVAL"], [data-response-action="SAVE_DRAFT"]'};
+ if(q.system&&detail._executive&&a.status==='CLOSED'&&!a.unrelated_requested_at&&issue&&!executiveCertificate(a,issue))return {text:'รอคุณรับรอง',selector:'[data-action="CERTIFY"]',review:true};
+ return null;
+}
+function applyStepGuide(group,a,issue){
+ group.querySelectorAll('.next-step-hint').forEach(n=>n.remove());
+ group.querySelectorAll('.next-step-primary').forEach(n=>n.classList.remove('next-step-primary','next-step-review'));
+ const step=nextDetailStep(a,issue);if(!step)return;
+ const button=[...group.querySelectorAll(step.selector)].find(b=>!b.hidden);if(!button)return;
+ // CSS also marks the actual submit buttons when the editor is opened.
+ button.classList.add('next-step-primary');if(step.review)button.classList.add('next-step-review');
+ const hint=document.createElement('p');hint.className='next-step-hint';hint.textContent=step.text;
+ const panel=group.querySelector('.unaccepted-actions,.department-panel,.executive-actions')||group;
+ panel.prepend(hint);
+ if(step.review)group.querySelectorAll('.current-round-disclosure').forEach(n=>n.open=true);
+}
 function guideDetail(context={}){
  const all=detail?.assignments||[],rights=a=>QAWorkflow.permissions(QA.profile,detail,a,{legacyLocked:a._legacyLocked===true});
- const actionable=all.filter(a=>rights(a).canReopenResponse||QAWorkflow.notices(QA.profile,detail,[a]).some(n=>n.action));
- const pending=all.filter(a=>{const q=rights(a);return q.canResolveUnrelated||q.canFinalReview||q.canApprove;});
+ const actionable=all.filter(a=>(a.issues||[]).some(i=>nextDetailStep(a,i)));
+ const pending=actionable.filter(a=>{const q=rights(a);return q.canResolveUnrelated||q.canFinalReview||q.canApprove;});
  const hashIssue=QAStatus.issueFromHash(location.hash);
  const initial=!context.action&&!context.navigate&&!context.issueId&&!context.assignmentId;
  // A read-only visit starts at the status flow. A URL department/hash alone
@@ -348,18 +371,20 @@ function guideDetail(context={}){
   document.querySelectorAll('.workflow-focus').forEach(n=>{n.classList.remove('workflow-focus');n.querySelector(':scope > .workflow-focus-hint')?.remove();});
   return;
  }
- const candidates=initial?actionable:all;
+ const candidates=initial?actionable:all.filter(a=>!a._catalogRead);
  let issueId=context.issueId||hashIssue,assignment=all.find(a=>String(a.assignment_id)===String(context.assignmentId));
  // After finishing a review, lead to the next pending decision when there is one.
  if(['APPROVE','RETURN','REQUESTER_PASS','UNRELATED_CONFIRM'].includes(context.action)&&pending.length){assignment=pending[0];issueId=assignment.issues?.[0]?.issue_id;}
  if(!assignment&&issueId)assignment=candidates.find(a=>(a.issues||[]).some(i=>String(i.issue_id)===String(issueId))&&(!trackerDepartment||a.department_code===trackerDepartment));
  if(!assignment&&trackerDepartment)assignment=candidates.find(a=>a.department_code===trackerDepartment);
- if(!assignment)assignment=pending[0]||candidates.find(a=>rights(a).canEdit||rights(a).canReopenResponse)||candidates.find(a=>rights(a).canAccept);
+ if(!assignment)assignment=candidates.find(a=>pending.includes(a))||candidates[0];
+ if(assignment&&(!issueId||initial&&!assignment.issues?.some(i=>String(i.issue_id)===String(issueId)&&nextDetailStep(assignment,i))))issueId=assignment.issues?.find(i=>nextDetailStep(assignment,i))?.issue_id;
  if(!assignment)return;
  const folds=[...document.querySelectorAll('.issue-disclosure')];
  const applies=f=>f.dataset.assignmentIds.split(',').includes(String(assignment.assignment_id));
  const fold=folds.find(f=>applies(f)&&String(f.dataset.issueId)===String(issueId))||folds.find(applies);
  if(!fold)return;fold._openIssue();
+ if(!nextDetailStep(assignment,(assignment.issues||[]).find(i=>String(i.issue_id)===fold.dataset.issueId))&&!context.action)return;
  const group=[...fold.querySelectorAll('.issue-operation-group')].find(g=>g.dataset.assignment===String(assignment.assignment_id));
  const departmentFold=group?.closest('.department-disclosure');
  if(departmentFold)departmentFold.open=true;
@@ -376,6 +401,7 @@ function guideDetail(context={}){
  const target=rollbackNote||(handoffResult?(group?.querySelector('.system-accept-note')||source?.querySelector('.system-accept-note')||group||source):returnResult|| (unrelated?source?.querySelector('.unrelated-routing')||group?.querySelector('.unrelated-routing'):
    q.canAccept?(group?.querySelector('.unaccepted-actions')||source?.querySelector('.unaccepted-actions')):context.action==='SAVE_DRAFT'?panel?.querySelector('.department-action-bar')||panel:panel||group||source));
  if(!target)return;
+ if(initial){target.scrollIntoView?.({block:'nearest'});return;}
  document.querySelectorAll('.workflow-focus').forEach(n=>{n.classList.remove('workflow-focus');n.querySelector(':scope > .workflow-focus-hint')?.remove();});
  target.classList.add('workflow-focus');target.dataset.assignment=assignment.assignment_id;target.tabIndex=-1;
  const hint=document.createElement('p');hint.className='workflow-focus-hint';hint.setAttribute('role','status');
@@ -456,8 +482,8 @@ async function render(requestedFocus={}){
  // Settle every read so optional history errors cannot reject an unread promise.
  signedUrls.clear();
  previewObserver?.disconnect();
- const catalog=fromAllJobs?await rpc('qa_all_jobs_detail_v1',{p_job_id:jobId}):null;
- const catalogOnly=Boolean(catalog&&catalog.workflow_visible!==true);
+ const catalog=fromAllJobs?await rpc('qa_all_jobs_detail_v1',{p_job_id:jobId}):await rpc('qa_all_jobs_detail_v1',{p_job_id:jobId}).catch(e=>{console.warn('Optional all-department view unavailable:',e);return null;});
+ const catalogOnly=Boolean(fromAllJobs&&catalog&&catalog.workflow_visible!==true);
  const loaded=await Promise.allSettled(catalogOnly
   ? [loadCategoryNames(),catalog,{rows:[],roundReady:false},[],[],{issues:{},assignments:{}},[],
      rpc('qa_job_damage_total_thb_v1',{p_job_id:jobId})]
@@ -481,7 +507,7 @@ async function render(requestedFocus={}){
  detail._workflow_history=loaded[4].status==='fulfilled'?loaded[4].value:[];
  const authorizedAssignments=catalogOnly?[]:QAWorkflow.visibleAssignments(QA.profile,detail,detail.assignments||[]);
  const ids=new Set(authorizedAssignments.map(a=>String(a.assignment_id)));
- detail.assignments=[...authorizedAssignments,...(catalog?.assignments||[])
+ detail.assignments=[...authorizedAssignments,...((catalog?.assignments||detail.assignments||[]))
   .filter(a=>!ids.has(String(a.assignment_id)))
   .map(a=>({...a,_catalogRead:true}))];
  media=loaded[2].value.rows;mediaRoundReady=loaded[2].value.roundReady;
@@ -677,7 +703,7 @@ async function render(requestedFocus={}){
   const legacy=el.querySelector('.prior-shared-answer');
   const picker=el.querySelector('.response-picker');
   const editButton=document.createElement('button');
-  editButton.type='button';editButton.className='secondary';editButton.textContent='แก้ไขคำตอบ';
+  editButton.type='button';editButton.dataset.guideEdit='1';editButton.className='secondary';editButton.textContent='แก้ไขคำตอบ';
   if(canEditCurrent)actions.prepend(editButton);
   const editActions=[...actions.querySelectorAll('[data-response-action]')].filter(button=>
    ['SAVE_DRAFT','HEAD_SEND','REQUEST_APPROVAL','SUBMIT'].includes(button.dataset.responseAction));
@@ -759,7 +785,7 @@ async function render(requestedFocus={}){
  renderTracker(detail);
  if(!catalogOnly)renderHistory(loaded[4]);
  detailState('ready');
- const browseIssue=fromAllJobs&&!requestedFocus.action&&QAStatus.issueFromHash(location.hash);
+ const browseIssue=fromAllJobs&&!requestedFocus.action&&QAStatus.issueFromHash(location.hash)&&!(detail.assignments||[]).some(a=>(a.issues||[]).some(i=>nextDetailStep(a,i))); 
  if(browseIssue){
   const fold=[...issueHost.children].find(node=>node.dataset.issueId===browseIssue);
   fold?._openIssue();
@@ -927,15 +953,11 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
  const compactAdmin=String(QA.profile?.role||'').toLowerCase()==='system_admin';
  const assignments=detail.assignments||[],issues=new Map(),groups=new Map(),sourceCards=new Map();
  for(const a of assignments)for(const i of a.issues||[]){const key=String(i.issue_id);if(!issues.has(key))issues.set(key,{issue:i,assignments:[]});issues.get(key).assignments.push(a);}
- const department=String(QA.profile?.department||'').trim().toLowerCase();
- const foldDepartments=compactAdmin||detail.is_requester||assignments.some(a=>a._catalogRead)||(
-  department&&['user','department_admin'].includes(QA.profile.role)&&
-  department===String(detail.from_department||'').trim().toLowerCase()
- );
+ const foldDepartments=true; // All departments are visible; only actionable sections open automatically.
  const openSet=new Set(openDepartments);
  const storage=document.createElement('div');storage.className='issue-response-storage';storage.hidden=true;
  const cardBank=document.createElement('div'),panelBank=document.createElement('div');storage.append(cardBank,panelBank);
- const attention=a=>{const text=a.self_response?'':QAWorkflow.reviewAttention(QA.profile,detail,a);return text?'<span class="review-attention"><span aria-hidden="true">●</span> '+esc(text)+'</span>':'';};
+ const attention=a=>{const text=a._catalogRead||a.self_response?'':QAWorkflow.reviewAttention(QA.profile,detail,a);return text?'<span class="review-attention"><span aria-hidden="true">●</span> '+esc(text)+'</span>':'';};
  const badge=a=>attention(a)+'<span class="issue-status '+esc(QAStatus.canonical(a.status))+'">'+esc(assignmentStatus(a))+'</span>';
  for(const original of [...issueHost.querySelectorAll('.issue-department-group')]){
   const a=assignments.find(x=>String(x.assignment_id)===original.dataset.assignment);if(!a)continue;
@@ -995,7 +1017,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
     departmentFold.className='department-disclosure';
     departmentFold.dataset.filterAssignment=String(a.assignment_id);
     departmentFold.dataset.departmentFold=String(i.issue_id)+':'+String(a.assignment_id);
-    departmentFold.open=openSet.has(departmentFold.dataset.departmentFold);
+    departmentFold.open=openSet.has(departmentFold.dataset.departmentFold)||Boolean(nextDetailStep(a,i));
     const summary=document.createElement('summary');
     summary.innerHTML='<strong>'+esc(assignmentName(a))+'</strong>'+badge(a);
     departmentFold.append(summary);
@@ -1014,7 +1036,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
    }
    const host=body.querySelector('.issue-operation-host');
    for(const a of related){const group=groups.get(String(a.assignment_id));if(!group)continue;group.querySelector('.department-panel')?._mountIssue?.(i);const card=sourceCards.get(String(a.assignment_id)+':'+String(i.issue_id));if(card){if(compactAdmin){const duplicate=related.indexOf(a)>0;for(const n of card.children)if(n.matches('b,.media,.muted'))n.hidden=duplicate;group._sourceDisclosure.hidden=true;group.querySelector('.operation-department-heading').hidden=related.length===1;card.classList.toggle('admin-duplicate-source',duplicate);}
-   group._sourceDisclosure.querySelector('.source-issue-holder').append(card);}group.classList.toggle('admin-department-frame',compactAdmin&&related.length>1);const departmentFold=departmentFolds.get(String(a.assignment_id));mountExecutiveControls(group,a,i,related);if(departmentFold){departmentFold.append(group);}else if(!group._accepted)body.querySelector('.issue-source-before-work').append(group);else host.append(group);}
+   group._sourceDisclosure.querySelector('.source-issue-holder').append(card);}group.classList.toggle('admin-department-frame',compactAdmin&&related.length>1);const departmentFold=departmentFolds.get(String(a.assignment_id));mountExecutiveControls(group,a,i,related);applyStepGuide(group,a,i);if(departmentFold){departmentFold.append(group);}else if(!group._accepted)body.querySelector('.issue-source-before-work').append(group);else host.append(group);}
    const files=body.querySelector('.live-source-attachments');const first=related.length?sourceCards.get(String(related[0].assignment_id)+':'+String(i.issue_id)):null;if(files&&first&&first.querySelector('.media')){files.append(first);files.hidden=false;}for(const a of related){const group=groups.get(String(a.assignment_id));if(group){const legacyDue=group.querySelector('.response-due-row');if(legacyDue)legacyDue.hidden=Boolean(requesterDue);group._sourceDisclosure.hidden=true;group.classList.toggle('live-single-department',related.length===1);group.querySelector('.operation-department-heading').hidden=related.length===1||departmentFolds.has(String(a.assignment_id));}}
    const hasOperations=host.children.length>0;host.hidden=!hasOperations;body.querySelector('.issue-operations-title').hidden=true;
    activeIssue=fold;

@@ -28,3 +28,15 @@
 .admin-compact-issue .admin-department-frame .unaccepted-actions{margin-top:12px}
 .admin-compact-issue .admin-department-frame .department-action-bar{margin-bottom:0}
 @media(max-width:600px){.admin-compact-issue .admin-department-frame>.operation-department-heading,.admin-compact-issue .admin-department-frame>.received-issues,.admin-compact-issue .admin-department-frame>.department-panel{padding:12px}}
+
+/* Current user's next permitted workflow step. */
+.next-step-hint{color:#b91c1c;font-weight:700;font-size:13px;margin:8px 0 12px;flex-basis:100%}
+#captureArea button.next-step-primary:not(:disabled),#captureArea .department-panel:has(.next-step-hint) button:is([data-response-action="HEAD_SEND"],[data-response-action="REQUEST_APPROVAL"],[data-response-action="SUBMIT"]):not(:disabled){background:#2563eb!important;color:#fff!important;border-color:#1d4ed8!important;font-weight:700}
+#captureArea button.next-step-primary.next-step-review:not(:disabled){background:#15803d!important;border-color:#166534!important;color:#fff!important}
+@media print{.next-step-hint{display:none!important}}
+
+/* Solid workflow CTA, independent of the secondary/theme gradient. */
+html body #captureArea button.next-step-primary:not(:disabled),
+html body #captureArea .department-panel:has(.next-step-hint) button:is([data-response-action="HEAD_SEND"],[data-response-action="REQUEST_APPROVAL"],[data-response-action="SUBMIT"]):not(:disabled){background:#2563eb!important;background-image:none!important;color:#fff!important;border:1px solid #2563eb!important;border-radius:10px!important;font-weight:700!important;min-height:48px;padding:12px 24px!important;box-shadow:none!important;}
+html body #captureArea button.next-step-primary.next-step-review:not(:disabled){background:#15803d!important;background-image:none!important;border-color:#15803d!important;color:#fff!important;}
+html body #captureArea button.next-step-primary:not(:disabled):hover{filter:brightness(.92)}
