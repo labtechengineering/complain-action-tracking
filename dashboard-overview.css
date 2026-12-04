@@ -237,3 +237,36 @@ html body.dashboard-compact .main.qa-dashboard-image .axis { font-size: 14px; }
  line-height: 1.35;
  white-space: normal;
 }
+
+/* Mobile charts need a definite plotting height; percentage stacks otherwise
+   resolve against an auto-sized flex rail and collapse. Keep desktop/export unchanged. */
+@media (max-width: 679px) {
+ html body.dashboard-compact #dashboardOverview { grid-template-rows: auto auto auto; height: auto; }
+ html body.dashboard-compact #dashboardOverview .charts {
+  grid-template-rows: none; grid-auto-rows: auto;
+ }
+ html body.dashboard-compact #dashboardOverview .charts > .barpanel {
+  height: auto !important; min-height: 0;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bargraph {
+  flex: 0 0 220px !important; height: 220px !important;
+  min-height: 220px !important; margin-top: 12px !important;
+  align-items: stretch;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .plot {
+  height: 100%; min-height: 0; align-items: stretch;
+  padding-inline: 4px; gap: 5px;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-item {
+  height: 100%; min-width: 36px; min-height: 0;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-rail {
+  flex: 1 1 0px; min-height: 0; margin-top: 24px;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-label {
+  flex: 0 0 28px; height: 28px; padding: 4px 0 0;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-stack {
+  height: 100%; width: 100%;
+ }
+}

@@ -30,3 +30,22 @@ body .executive-actions .executive-certify:is(:hover, :focus-visible) { color: #
 .executive-dialog :is(textarea, select) { display: block; width: 100%; margin-top: 4px; box-sizing: border-box; }
 .executive-error { color: #a12731; }
 .executive-error:empty { display: none; }
+
+/* Keep native radio controls inline; do not inherit full-width form inputs. */
+body .executive-dialog fieldset > label {
+ display: flex; align-items: flex-start; gap: 10px;
+ margin: 0; padding: 9px 0; line-height: 1.5;
+ cursor: pointer;
+}
+html body .executive-dialog fieldset input[type="radio"] {
+ appearance: auto !important; -webkit-appearance: radio !important;
+ flex: 0 0 18px; width: 18px !important; min-width: 18px !important;
+ max-width: 18px !important; height: 18px !important;
+ min-height: 0 !important; margin: 2px 0 0 !important;
+ padding: 0 !important; border: 0 !important; border-radius: 50% !important;
+ background: transparent !important; box-shadow: none !important;
+ accent-color: #193b60;
+}
+html body .executive-dialog fieldset input[type="radio"]:focus-visible {
+ outline: 2px solid #2563eb !important; outline-offset: 3px;
+}
