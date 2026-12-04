@@ -1,5 +1,5 @@
 (()=>{'use strict';const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const jobId=new URLSearchParams(location.search).get('id')||new URLSearchParams(location.search).get('job');let detail,media=[];const responseQueues=new Map(),responseDrafts=new Map(),editingResponses=new Set();let activePickers=[];let mediaRoundReady=false;let departmentHighlightTimer;let issuerEntryNormalized=false;let trackerDepartment=new URLSearchParams(location.search).get('department')||'';let categoryNames=new Map();let receivingDepartments=[];let completedRounds=new Map();
+const jobId=new URLSearchParams(location.search).get('id')||new URLSearchParams(location.search).get('job');let detail,media=[];const responseQueues=new Map(),responseDrafts=new Map(),editingResponses=new Set();let activePickers=[];let mediaRoundReady=false;let departmentHighlightTimer;let trackerDepartment=new URLSearchParams(location.search).get('department')||'';let categoryNames=new Map();let receivingDepartments=[];let completedRounds=new Map();
 const jobQuery=new URLSearchParams(location.search);
 const fromAllJobs=jobQuery.get('from')==='all-jobs';
 if(fromAllJobs){
@@ -384,10 +384,10 @@ function guideDetail(context={}){
  const applies=f=>f.dataset.assignmentIds.split(',').includes(String(assignment.assignment_id));
  const fold=folds.find(f=>applies(f)&&String(f.dataset.issueId)===String(issueId))||folds.find(applies);
  if(!fold)return;fold._openIssue();
- if(!nextDetailStep(assignment,(assignment.issues||[]).find(i=>String(i.issue_id)===fold.dataset.issueId))&&!context.action)return;
  const group=[...fold.querySelectorAll('.issue-operation-group')].find(g=>g.dataset.assignment===String(assignment.assignment_id));
  const departmentFold=group?.closest('.department-disclosure');
  if(departmentFold)departmentFold.open=true;
+ if(!nextDetailStep(assignment,(assignment.issues||[]).find(i=>String(i.issue_id)===fold.dataset.issueId))&&!context.action)return;
  const source=[...fold.querySelectorAll('.received-issues')].find(n=>n.querySelector('.unaccepted-actions')?.dataset.assignment===String(assignment.assignment_id))||
   [...document.querySelectorAll('.issue-department-group')].find(g=>g.dataset.assignment===String(assignment.assignment_id))?._sourceDisclosure;
  const q=rights(assignment),review=q.canApprove||q.canFinalReview,unrelated=q.canResolveUnrelated;
@@ -483,7 +483,7 @@ async function render(requestedFocus={}){
  signedUrls.clear();
  previewObserver?.disconnect();
  const catalog=fromAllJobs?await rpc('qa_all_jobs_detail_v1',{p_job_id:jobId}):await rpc('qa_all_jobs_detail_v1',{p_job_id:jobId}).catch(e=>{console.warn('Optional all-department view unavailable:',e);return null;});
- const catalogOnly=Boolean(fromAllJobs&&catalog&&catalog.workflow_visible!==true);
+ const catalogOnly=Boolean(catalog&&catalog.workflow_visible!==true);
  const loaded=await Promise.allSettled(catalogOnly
   ? [loadCategoryNames(),catalog,{rows:[],roundReady:false},[],[],{issues:{},assignments:{}},[],
      rpc('qa_job_damage_total_thb_v1',{p_job_id:jobId})]
@@ -507,7 +507,10 @@ async function render(requestedFocus={}){
  detail._workflow_history=loaded[4].status==='fulfilled'?loaded[4].value:[];
  const authorizedAssignments=catalogOnly?[]:QAWorkflow.visibleAssignments(QA.profile,detail,detail.assignments||[]);
  const ids=new Set(authorizedAssignments.map(a=>String(a.assignment_id)));
- detail.assignments=[...authorizedAssignments,...((catalog?.assignments||detail.assignments||[]))
+ // Retain all read-accessible assignments; catalog rows never acquire action rights.
+ const readRows=new Map((detail.assignments||[]).map(a=>[String(a.assignment_id),a]));
+ for(const a of catalog?.assignments||[]){const key=String(a.assignment_id);readRows.set(key,{...readRows.get(key),...a});}
+ detail.assignments=[...authorizedAssignments,...[...readRows.values()]
   .filter(a=>!ids.has(String(a.assignment_id)))
   .map(a=>({...a,_catalogRead:true}))];
  media=loaded[2].value.rows;mediaRoundReady=loaded[2].value.roundReady;
@@ -1191,19 +1194,17 @@ function renderHistory(result){
  else box.textContent='ยังไม่มีประวัติการดำเนินงาน';
 }
 function renderTracker(d){
- const all=d.assignments||[],originView=d.is_requester||QA.profile.role==='system_admin'||String(d.from_department||'').toLowerCase()===String(QA.profile.department||'').toLowerCase(),issueId=originView?null:QAStatus.issueFromHash(location.hash);
- if(originView&&!issuerEntryNormalized){trackerDepartment='';issuerEntryNormalized=true;}
- const requestedDepartment=trackerDepartment;
- const idsParam=new URLSearchParams(location.search).get('assignments');
- const assignmentIds=originView||idsParam===null?null:idsParam.split(',').filter(Boolean);
+ const all=d.assignments||[],issueId=null;
+ // URL department/assignment/hash are navigation hints only, never visibility filters.
+ const requestedDepartment='';
  const departments=[...new Set(all.map(a=>String(a.department_code)))];
  let selectedDepartment=departments.find(code=>code.toLowerCase()===requestedDepartment.toLowerCase())||'';
  const chips=$('departmentChips');chips.replaceChildren();chips.hidden=departments.length<=1;
  function updateTracker(){
-  const assignments=QAStatus.scope(all,{issueId,department:selectedDepartment,assignmentIds});
+  const assignments=all;
   const status=QAStatus.aggregate(assignments),current=QAStatus.stage(status),ids=new Set(assignments.map(a=>String(a.assignment_id)));
   $('jobTrackerNumber').textContent=d.car_code||d.job_id;
-  $('trackerScope').textContent=selectedDepartment?'สถานะแผนก '+selectedDepartment:issueId?'สถานะปัญหาที่เลือก':'สถานะรวมของใบงาน';
+  $('trackerScope').textContent='สถานะรวมของใบงาน';
    const returned=status==='IN_PROGRESS'&&assignments.length>0&&assignments.every(a=>a.needs_rework&&!a.approval_requested_at);
   $('jobTracker').setAttribute('aria-label','ข้อมูลใบงาน · '+(returned?'ส่งกลับแก้ไข':status==='WAITING_REVIEW'?'รอฝ่ายผู้แจ้งตรวจรับ':QAStatus.label(status)));
   const origin=d.from_department==='SYSTEM'?'System Admin':d.from_department||'-';
@@ -1246,14 +1247,8 @@ function renderTracker(d){
   });
   document.querySelector('.tracker-stages')?.style.setProperty('--track-progress',String(Math.max(0,progressStage)*(certified&&!certified.hidden?20:25))+'%');
   [...chips.children].forEach(b=>{const active=b.dataset.department===selectedDepartment;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
-  // Filter existing nodes instead of rebuilding forms, preserving drafts, upload queues and handlers.
-  document.querySelectorAll('.issue-disclosure').forEach(fold=>{
-   const related=(fold.dataset.assignmentIds||'').split(',');
-   const show=assignments.some(a=>related.includes(String(a.assignment_id))&&(a.issues||[]).some(i=>String(i.issue_id)===fold.dataset.issueId));
-   fold.dataset.departmentFiltered=String(!show);
-  });
-  document.querySelectorAll('.issue-operation-group[data-assignment]').forEach(group=>group.dataset.departmentFiltered=String(!ids.has(group.dataset.assignment)));
-  document.querySelectorAll('[data-filter-assignment]').forEach(node=>node.dataset.departmentFiltered=String(!ids.has(node.dataset.filterAssignment)));
+  // Never hide issues or departments in the detail view, even when a chip is selected.
+  document.querySelectorAll('[data-department-filtered]').forEach(node=>delete node.dataset.departmentFiltered);
   const count=document.querySelector('#allIssues>.section-count');if(count){const issues=new Set(assignments.flatMap(a=>(a.issues||[]).map(i=>String(i.issue_id))));count.textContent=issues.size+' ปัญหา · '+new Set(assignments.map(a=>a.department_code)).size+' แผนก';}
  }
  function choose(code){selectedDepartment=selectedDepartment===code?'':code;trackerDepartment=selectedDepartment;updateTracker();if(selectedDepartment){const a=all.find(a=>a.department_code===selectedDepartment);if(a)guideDetail({assignmentId:a.assignment_id,navigate:true});}}
