@@ -7,8 +7,8 @@
   }
   function describe(enabled) {
     return enabled
-      ? 'เปิดอยู่ — ผู้สมัครเลือกได้จากทุกแผนกที่เปิดใช้งาน และเพิ่มแผนกใหม่ได้'
-      : 'ปิดอยู่ — ผู้สมัครเลือกได้จากรายชื่อแผนกที่กำหนดไว้สำหรับสมัครสมาชิก';
+      ? 'เปิดอยู่'
+      : 'ปิดอยู่';
   }
   async function boot() {
     const toggle = document.getElementById('allowDepartmentCreation');

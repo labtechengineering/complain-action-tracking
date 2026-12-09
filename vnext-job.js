@@ -153,7 +153,7 @@ function responseStatus(a,canReopen){
  else if(state==='IN_PROGRESS')title='กำลังดำเนินการ — ยังไม่ได้ส่งตรวจรับ';
  else title=assignmentStatus(a);
  const approved=a.approved_at?'<p class="response-status-meta">หัวหน้าแผนกรับเรื่องอนุมัติเมื่อ '+esc(new Date(a.approved_at).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'}))+'</p>':'';
- return '<section class="response-status-box" role="status"><h3>สถานะการส่งงาน</h3><p class="response-status-title">'+esc(title)+'</p>'+approved+(canReopen?'<p class="response-status-meta">ยังแก้ไขได้ก่อนตรวจรับ กด “แก้ไขคำตอบ” เพื่อกลับเป็นแบบร่าง และส่งตรวจใหม่หลังแก้ไข</p>':'')+'</section>';
+ return '<section class="response-status-box" role="status"><h3>สถานะการส่งงาน</h3><p class="response-status-title">'+esc(title)+'</p>'+approved+'</section>';
 }
 async function loadCategoryNames(){const {data,error}=await QA.client.from('qa_settings').select('code,name').eq('setting_type','CATEGORY').range(0,999);if(error)throw error;categoryNames=new Map((data||[]).map(x=>[String(x.code),String(x.name||'')]));}
 function categoryName(code,other=''){const key=String(code||'');return (categoryNames.get(key)||'ไม่พบชื่อประเภทปัญหา')+(String(other).trim()?': '+String(other).trim():'');}
@@ -421,12 +421,7 @@ function guideDetail(context={}){
 // Phase 3: the historical assignment ID is retained; pre-split records are not new per-issue decisions.
 const phase3LegacyMeta=Object.freeze({"98ed1ace-0fb9-4062-a51e-9984cf17a626":{"kind":"original","issue":2,"other":1,"roundCount":1},"ded9ec7d-81fd-5c3b-8b1d-39567799b540":{"kind":"new","issue":1,"other":2,"roundCount":0},"31075ce0-197e-4e38-a8cc-19279b124c07":{"kind":"original","issue":3,"other":2,"roundCount":0},"f311171e-0336-5a56-8962-0dc42456e97d":{"kind":"new","issue":2,"other":3,"roundCount":0}});
 function phase3LegacyNotice(a){
- const id=String(a?.assignment_id||'');
- if(id==="bd2c716a-c5a7-4640-9c78-8536cca64112" && (a.issues||[]).length>1)return '<p class="shared-response-note">คำตอบและสถานะเดิมใช้ร่วมกันหลายข้อ ระบบยังเก็บไว้ตามต้นฉบับเพราะไม่สามารถระบุข้อได้แน่ชัด การดำเนินการเดิมอาจมีผลทั้งสองข้อ</p>';
- const m=phase3LegacyMeta[id];
- if(!m||(a.issues||[]).length!==1||Number(a.issues[0].issue_number)!==m.issue)return '';
- const label=m.kind==='original'?'ประวัติก่อนแยกงาน: คำตอบปัจจุบันที่บันทึกแยกเป็นของข้อ '+m.issue+' ส่วนประวัติเดิมและหมายเหตุก่อนแยกอาจเป็นข้อมูลร่วมข้อ '+Math.min(m.issue,m.other)+' และ '+Math.max(m.issue,m.other)+' ไม่ถือเป็นผลเฉพาะข้อ':'แยกงานจากข้อ '+m.other+' แล้ว คำตอบและผลตรวจเดิมไม่ได้คัดลอกมายังข้อนี้ ประวัติก่อนแยกยังเก็บอยู่ในข้อ '+m.other;
- return '<p class="shared-response-note">'+esc(label)+'</p>';
+ return String(a?.assignment_id||'')==='bd2c716a-c5a7-4640-9c78-8536cca64112' && (a.issues||[]).length>1?'<p class="shared-response-note">คำตอบร่วม</p>':'';
 }
 function phase3LegacyRoundLabel(a,roundNo){
  const m=phase3LegacyMeta[String(a?.assignment_id||'')];
@@ -662,20 +657,20 @@ async function render(requestedFocus={}){
   Object.values(issueResponse(a,String(issue.issue_id)).values).some(value=>String(value||'').trim())));
  const multipleRounds=priorRounds.length+(hasCurrentRound?1:0)>1;
  const foldCurrent=multipleRounds&&hasCurrentRound;
- const earlier=priorRounds.map(r=>`<section class="response-prior-round" ${multipleRounds?'data-round-no="'+esc(r.round_no)+'"':''}><h3>การแก้ไขครั้งที่ ${esc(r.round_no)}${esc(phase3LegacyRoundLabel(a,r.round_no))}</h3><p class="muted">เหตุผลที่ส่งกลับ: ${esc(r.rejection_reason||'-')}</p><p><b>รายละเอียดปัญหา/ข้อบกพร่อง:</b> ${esc(r.receiver_problem_detail||'-')}</p><p><b>วิเคราะห์สาเหตุ:</b> ${esc(r.problem_analysis||'-')}</p><p><b>การแก้ปัญหา:</b> ${esc(r.corrective_action||'-')}</p><p><b>การป้องกัน:</b> ${esc(r.preventive_action||'-')}</p><p><b>กำหนดเสร็จ:</b> ${esc(r.due_date||'-')}</p><h3>ไฟล์แนบการแก้ไขรอบนี้</h3>${mediaRoundReady?mediaFor([],a.assignment_id,false,Number(r.round_no)):'<p class="muted">ต้องอัปเดตส่วนแยกรอบไฟล์แนบใน Supabase ก่อนแสดงประวัติไฟล์</p>'}</section>`).join('');
- const oldDataNotice=hasLegacyUnarchivedFailure?'<div class="rework-unarchived">รายการนี้เคยตรวจรับไม่ผ่านก่อนที่ระบบบันทึกรอบจะพร้อม ข้อมูลการแก้ไขเดิมถูกล็อกเพื่อไม่ให้เขียนทับ กรุณาตรวจสอบและรัน SQL ซ่อมประวัติงานค้างเดิมก่อนเริ่มการแก้ไขครั้งที่ 2</div>':'';
+ const earlier=priorRounds.map(r=>`<section class="response-prior-round" ${multipleRounds?'data-round-no="'+esc(r.round_no)+'"':''}><h3>การแก้ไขครั้งที่ ${esc(r.round_no)}${esc(phase3LegacyRoundLabel(a,r.round_no))}</h3><p class="muted">เหตุผลที่ส่งกลับ: ${esc(r.rejection_reason||'-')}</p><p><b>รายละเอียดปัญหา/ข้อบกพร่อง:</b> ${esc(r.receiver_problem_detail||'-')}</p><p><b>วิเคราะห์สาเหตุ:</b> ${esc(r.problem_analysis||'-')}</p><p><b>การแก้ปัญหา:</b> ${esc(r.corrective_action||'-')}</p><p><b>การป้องกัน:</b> ${esc(r.preventive_action||'-')}</p><p><b>กำหนดเสร็จ:</b> ${esc(r.due_date||'-')}</p><h3>ไฟล์แนบการแก้ไขรอบนี้</h3>${mediaRoundReady?mediaFor([],a.assignment_id,false,Number(r.round_no)):'<p class="muted">เปิดไฟล์แนบรอบนี้ไม่ได้</p>'}</section>`).join('');
+ const oldDataNotice=hasLegacyUnarchivedFailure?'<div class="rework-unarchived">แก้ไขคำตอบเดิมไม่ได้ · ติดต่อผู้ดูแล</div>':'';
  // Files attached in earlier rounds are view-only on rework; historical text is immutable in the DB.
  const systemAcceptNote=String(a.system_accept_comment||'').trim();
  const systemAcceptHtml=systemAcceptNote?'<aside class="system-accept-note"><h3>หมายเหตุจาก System Admin (รับงานแทน)</h3><p>'+esc(systemAcceptNote)+'</p></aside>':'';
- const responseMedia=showResponse?(priorRounds.length&&!mediaRoundReady?'<p class="action-note">ยังแยกไฟล์แนบตามรอบไม่ได้ ต้องติดตั้งส่วน Supabase ให้ครบก่อนเริ่มรอบใหม่</p>':mediaFor([],a.assignment_id,canEditResponseMedia,roundNumber)):'';
+ const responseMedia=showResponse?(priorRounds.length&&!mediaRoundReady?'<p class="action-note">เปิดไฟล์แนบตามรอบไม่ได้ · ติดต่อผู้ดูแล</p>':mediaFor([],a.assignment_id,canEditResponseMedia,roundNumber)):'';
  const issueNumbers=(a.issues||[]).map(i=>String(i.issue_number)).join(', ');
  el.innerHTML=`<h3 class="response-title">การดำเนินงาน — ${esc(assignmentName(a))} · ปัญหา ${esc(issueNumbers)} <span class="badge">${esc(assignmentStatus(a))}</span></h3>
  ${systemAcceptHtml}
- ${showResponse?(hideEmptyRework?`${earlier}${oldDataNotice}<p class="requester-return-result" role="status"><strong>ตรวจสอบไม่ผ่าน — ส่งกลับแก้ไข</strong><span>${esc(rejectedReason||'รอแผนกดำเนินการแก้ไข')}</span></p><div class="no-print actions"></div>`:`${earlier}${oldDataNotice}${afterRejection?'<p class="rework-reminder">ส่งกลับแก้ไข · ตรวจคำตอบและส่งตรวจอีกครั้งเมื่อแก้ไขเสร็จ</p>':''}
+ ${showResponse?(hideEmptyRework?`${earlier}${oldDataNotice}<p class="requester-return-result" role="status"><strong>ตรวจสอบไม่ผ่าน — ส่งกลับแก้ไข</strong><span>${esc(rejectedReason||'รอแผนกดำเนินการแก้ไข')}</span></p><div class="no-print actions"></div>`:`${earlier}${oldDataNotice}
  ${foldCurrent?'<details class="prior-round-disclosure current-round-disclosure" data-round-key="'+esc(a.assignment_id+':'+roundNumber)+'"><summary>การแก้ไขครั้งที่ '+roundNumber+'</summary>':''}
  <p class="phase4-author" hidden></p><p class="response-responsible"><b>ผู้รับผิดชอบ:</b> ${esc(a.responsible_name||a.responsible_user||'ยังไม่รับงาน')}</p>
  ${!detail.request_due_date&&a.due_date?`<p class="response-due-row"><b>กำหนดเสร็จ:</b> ${esc(formatRequestDate(a.due_date))}</p>`:''}
- <p class="prior-shared-answer muted" hidden>คำตอบเดิมที่แผนกเคยบันทึกรวมหลายปัญหา</p><div class="response-fields-grid"><label class="field response-field-card" data-field-step="1">รายละเอียดปัญหา/ข้อบกพร่อง<textarea class="recv" ${!canEditCurrent?'disabled':''}>${esc(a.receiver_problem_detail||'')}</textarea></label>
+ <p class="prior-shared-answer muted" hidden>คำตอบร่วม</p><div class="response-fields-grid"><label class="field response-field-card" data-field-step="1">รายละเอียดปัญหา/ข้อบกพร่อง<textarea class="recv" ${!canEditCurrent?'disabled':''}>${esc(a.receiver_problem_detail||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="2">วิเคราะห์สาเหตุ<textarea class="analysis" ${!canEditCurrent?'disabled':''}>${esc(a.problem_analysis||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="3">การแก้ปัญหา<textarea class="fix" ${!canEditCurrent?'disabled':''}>${esc(a.corrective_action||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="4">การป้องกัน<textarea class="prevent" ${!canEditCurrent?'disabled':''}>${esc(a.preventive_action||'')}</textarea></label></div>

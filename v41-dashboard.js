@@ -136,7 +136,6 @@ function render(){base=all.filter(j=>searchMatch(j)&&deptAssignments(j).length>0
  const counts={IN_PROGRESS:0,WAITING_REVIEW:0,CHECKED:0,CLOSED:0,...globalAggregate?.issue_counts};
  $('nTotal').textContent=globalAggregate?Number(globalAggregate.total).toLocaleString('th-TH'):'—';
  $('nChecked').textContent=globalAggregate?Number(counts.CHECKED).toLocaleString('th-TH'):'—';
- $('phase4CountNote').textContent=globalAggregate?'สถิติทั้งระบบ: ปัญหานับไม่ซ้ำ · กราฟแผนกนับตามผู้รับผิดชอบ · รายการตามสิทธิ์ผู้ใช้'+(counts.UNASSIGNED?' · ไม่มีงานที่นับในสถานะ '+counts.UNASSIGNED+' ข้อ':''):'';
  $('nProgress').textContent=globalAggregate?counts.IN_PROGRESS.toLocaleString('th-TH'):'—';
  $('nReview').textContent=globalAggregate?counts.WAITING_REVIEW.toLocaleString('th-TH'):'—';
  $('nDone').textContent=globalAggregate?counts.CLOSED.toLocaleString('th-TH'):'—';

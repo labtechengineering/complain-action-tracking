@@ -272,4 +272,4 @@ html body.dashboard-compact .main.qa-dashboard-image .axis { font-size: 14px; }
 }
 
 /* Phase 4: six KPI cards; retain mobile two-column layout. */
-#dashboardOverview{grid-template-rows:auto auto minmax(0,1fr) auto}.phase4-count-note{margin:0;font-size:12px;line-height:1.4}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"]{border-color:#86c99a}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"] strong{color:#166534}
+#dashboardOverview{grid-template-rows:auto minmax(0,1fr) auto}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"]{border-color:#86c99a}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"] strong{color:#166534}

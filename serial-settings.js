@@ -32,7 +32,7 @@
   finally{busy=false;file.disabled=false;button.disabled=!sheets;button.removeAttribute('aria-busy');button.textContent='อัปเดตข้อมูล';}
  }
  async function boot(){try{await QA.whenReady();if(QA.profile?.role!=='system_admin')return;const main=document.querySelector('main');if(!main)return;
-  const section=document.createElement('section');section.className='card serial-directory-settings';section.id='serialDirectorySettings';section.innerHTML='<h2>ข้อมูล Serial Number</h2><p class="muted">ใช้ไฟล์ Excel ล่าสุดจากผู้ดูแล SAP</p><div class="serial-update-controls"><input id="serialImportFile" type="file" accept=".xlsx" aria-label="ไฟล์ข้อมูล Serial Number"><button type="button" id="serialImportUpdate" class="primary" disabled>อัปเดตข้อมูล</button></div><p id="serialImportStatus" role="status" aria-live="polite"></p>';
+  const section=document.createElement('section');section.className='card serial-directory-settings';section.id='serialDirectorySettings';section.innerHTML='<h2>ข้อมูล Serial Number</h2><div class="serial-update-controls"><input id="serialImportFile" type="file" accept=".xlsx" aria-label="ไฟล์ข้อมูล Serial Number"><button type="button" id="serialImportUpdate" class="primary" disabled>อัปเดตข้อมูล</button></div><p id="serialImportStatus" role="status" aria-live="polite"></p>';
   const note=main.querySelector('.note');if(note)note.after(section);else main.append(section);
   $('serialImportFile').addEventListener('change',read);$('serialImportUpdate').addEventListener('click',update);
  }catch(e){console.warn('Serial settings unavailable:',e.message);}}
