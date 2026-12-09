@@ -398,3 +398,9 @@ html body.dashboard-compact .main.qa-dashboard-image .axis { font-size: 14px; }
  html body.dashboard-compact .qa-sidebar-overlay { position: fixed; inset: 0; background: #0f172a7a; z-index: 9997; }
  html body.dashboard-compact .qa-sidebar-overlay.show { display: block; }
 }
+
+/* Hide the numeric Y-axis for severity and occurrence only.
+   Keep the axis nodes available to the existing chart renderer. */
+.overview-classification .bargraph > :is(#severityAxis, #occurrenceAxis) {
+ display: none !important;
+}
