@@ -447,7 +447,7 @@ function catalogPanel(assignment,onlyReading,issue=null){
  const prior=(completedRounds.get(String(assignment.assignment_id))||[]).slice().sort((a,b)=>Number(a.round_no)-Number(b.round_no));
  const rounds=prior.map(r=>'<details class="prior-round-disclosure"><summary>คำตอบรอบ '+esc(r.round_no)+esc(phase3LegacyRoundLabel(assignment,r.round_no))+'</summary>'+fields(r)+(r.rejection_reason?'<p>'+esc(r.rejection_reason)+'</p>':'')+mediaFor([],assignment.assignment_id,false,r.round_no)+'</details>').join('');
  const currentRound=prior.length?Math.max(...prior.map(r=>Number(r.round_no)||0))+1:1;
- panel.innerHTML='<span class="catalog-read-only">ดูอย่างเดียว</span>'+responseStatus(assignment,false)+(assignment.unrelated_requested_at&&assignment.unrelated_reason?'<p><b>เหตุผลแจ้งไม่เกี่ยวข้อง:</b> '+esc(assignment.unrelated_reason)+'</p>':'')+(assignment.responsible_name?'<p>ผู้รับผิดชอบ: '+esc(assignment.responsible_name)+'</p>':'')+(assignment.due_date?'<p>กำหนดเสร็จ: '+esc(assignment.due_date)+'</p>':'')+phase4AuthorHtml(assignment,issue||((assignment.issues||[]).length===1?assignment.issues[0]:null))+(fields(response)||'<p class="muted">ยังไม่มีคำตอบ</p>')+comments+(notes.qa_note?'<p><b>หมายเหตุ QA:</b> '+esc(notes.qa_note)+'</p>':'')+(notes.review_comment?'<p><b>ความคิดเห็นตรวจรับ:</b> '+esc(notes.review_comment)+'</p>':'')+mediaFor([],assignment.assignment_id,false,currentRound)+rounds;
+ panel.innerHTML=(assignment.unrelated_requested_at&&assignment.unrelated_reason?'<p><b>เหตุผลแจ้งไม่เกี่ยวข้อง:</b> '+esc(assignment.unrelated_reason)+'</p>':'')+(fields(response)||'<p class="muted">ยังไม่มีคำตอบ</p>')+comments+(notes.qa_note?'<p><b>หมายเหตุ QA:</b> '+esc(notes.qa_note)+'</p>':'')+(notes.review_comment?'<p><b>ความคิดเห็นตรวจรับ:</b> '+esc(notes.review_comment)+'</p>':'')+mediaFor([],assignment.assignment_id,false,currentRound)+(assignment.responsible_name?'<p class="response-footer-meta"><b>ผู้รับผิดชอบ:</b> '+esc(assignment.responsible_name)+'</p>':'')+rounds;
  return panel;
 }
 function appendCatalogUnassigned(parent,issues){
@@ -668,18 +668,16 @@ async function render(requestedFocus={}){
  ${systemAcceptHtml}
  ${showResponse?(hideEmptyRework?`${earlier}${oldDataNotice}<p class="requester-return-result" role="status"><strong>ตรวจสอบไม่ผ่าน — ส่งกลับแก้ไข</strong><span>${esc(rejectedReason||'รอแผนกดำเนินการแก้ไข')}</span></p><div class="no-print actions"></div>`:`${earlier}${oldDataNotice}
  ${foldCurrent?'<details class="prior-round-disclosure current-round-disclosure" data-round-key="'+esc(a.assignment_id+':'+roundNumber)+'"><summary>การแก้ไขครั้งที่ '+roundNumber+'</summary>':''}
- <p class="phase4-author" hidden></p><p class="response-responsible"><b>ผู้รับผิดชอบ:</b> ${esc(a.responsible_name||a.responsible_user||'ยังไม่รับงาน')}</p>
- ${!detail.request_due_date&&a.due_date?`<p class="response-due-row"><b>กำหนดเสร็จ:</b> ${esc(formatRequestDate(a.due_date))}</p>`:''}
- <p class="prior-shared-answer muted" hidden>คำตอบร่วม</p><div class="response-fields-grid"><label class="field response-field-card" data-field-step="1">รายละเอียดปัญหา/ข้อบกพร่อง<textarea class="recv" ${!canEditCurrent?'disabled':''}>${esc(a.receiver_problem_detail||'')}</textarea></label>
+ <p class="prior-shared-answer muted" hidden>คำตอบร่วม</p><div class="response-fields-grid"><label class="field response-field-card response-extra-detail" data-field-step="1">รายละเอียดปัญหา/ข้อบกพร่อง<textarea class="recv" ${!canEditCurrent?'disabled':''}>${esc(a.receiver_problem_detail||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="2">วิเคราะห์สาเหตุ<textarea class="analysis" ${!canEditCurrent?'disabled':''}>${esc(a.problem_analysis||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="3">การแก้ปัญหา<textarea class="fix" ${!canEditCurrent?'disabled':''}>${esc(a.corrective_action||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="4">การป้องกัน<textarea class="prevent" ${!canEditCurrent?'disabled':''}>${esc(a.preventive_action||'')}</textarea></label></div>
  ${responseMedia?'<h3>ไฟล์แนบฝ่ายรับเรื่อง</h3>':''}<div class="current-response-media" ${responseMedia?'':'hidden'}>${responseMedia}</div>
- 
+ ${(a.responsible_name||a.responsible_user)?'<p class="response-footer-meta"><b>ผู้รับผิดชอบ:</b> '+esc(a.responsible_name||a.responsible_user)+'</p>':''}
  ${canEditResponseMedia?'<div class="response-picker no-print"></div>':''}${canEditCurrent&&!a.self_response?'<p class="response-draft-state no-print" role="status" aria-live="polite"></p>':''}
  ${foldCurrent?'</details>':''}
  <div class="no-print actions"></div>
- ${a.self_response?(a.requester_review_reason?'<p class="qa-self-response-reason"><b>เหตุผลที่ส่งกลับ:</b> '+esc(a.requester_review_reason)+'</p>':''):responseStatus(a,rights.canReopenResponse)}`) : ''}${!showResponse?'<p class="operation-waiting">รอการรับเรื่อง/ดำเนินงาน</p><div class="no-print actions"></div>':''}`;
+ ${a.self_response?(a.requester_review_reason?'<p class="qa-self-response-reason"><b>เหตุผลที่ส่งกลับ:</b> '+esc(a.requester_review_reason)+'</p>':''):''}`) : ''}${!showResponse?'<p class="operation-waiting">รอการรับเรื่อง/ดำเนินงาน</p><div class="no-print actions"></div>':''}`;
  if(a.unrelated_requested_at){const note=document.createElement('p');note.className='shared-response-note';note.textContent=(a.status==='CANCELLED'?'ไม่เกี่ยวข้อง: ':'รอพิจารณาฝ่ายรับเรื่อง: ')+(a.unrelated_reason||'แจ้งว่าไม่เกี่ยวข้อง');el.prepend(note);}
  const actions=el.querySelector('.actions');
  function btn(text,action,color='secondary'){const b=document.createElement('button');b.type='button';b.textContent=text;b.className=color;b.dataset.responseAction=action;b.onclick=()=>act(a,action,el);actions.append(b);}
@@ -754,6 +752,7 @@ async function render(requestedFocus={}){
   function showEditor(on){
    for(const [selector,input] of editors){
     input.hidden=!on;outputs.get(selector).hidden=on;
+    if(selector==='.recv'&&input.closest('.response-extra-detail'))input.closest('.response-extra-detail').hidden=!on;
    }
    for(const button of editActions)button.hidden=!on&&['SAVE_DRAFT','SUBMIT'].includes(button.dataset.responseAction);
    editButton.hidden=on;
