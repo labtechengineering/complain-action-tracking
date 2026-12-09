@@ -414,6 +414,21 @@ function guideDetail(context={}){
  target.scrollIntoView?.({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth',block:'start'});
 }
 
+// Phase 3: the historical assignment ID is retained; pre-split records are not new per-issue decisions.
+const phase3LegacyMeta=Object.freeze({"98ed1ace-0fb9-4062-a51e-9984cf17a626":{"kind":"original","issue":2,"other":1,"roundCount":1},"ded9ec7d-81fd-5c3b-8b1d-39567799b540":{"kind":"new","issue":1,"other":2,"roundCount":0},"31075ce0-197e-4e38-a8cc-19279b124c07":{"kind":"original","issue":3,"other":2,"roundCount":0},"f311171e-0336-5a56-8962-0dc42456e97d":{"kind":"new","issue":2,"other":3,"roundCount":0}});
+function phase3LegacyNotice(a){
+ const id=String(a?.assignment_id||'');
+ if(id==="bd2c716a-c5a7-4640-9c78-8536cca64112" && (a.issues||[]).length>1)return '<p class="shared-response-note">คำตอบและสถานะเดิมใช้ร่วมกันหลายข้อ ระบบยังเก็บไว้ตามต้นฉบับเพราะไม่สามารถระบุข้อได้แน่ชัด การดำเนินการเดิมอาจมีผลทั้งสองข้อ</p>';
+ const m=phase3LegacyMeta[id];
+ if(!m||(a.issues||[]).length!==1||Number(a.issues[0].issue_number)!==m.issue)return '';
+ const label=m.kind==='original'?'ประวัติก่อนแยกงาน: คำตอบปัจจุบันที่บันทึกแยกเป็นของข้อ '+m.issue+' ส่วนประวัติเดิมและหมายเหตุก่อนแยกอาจเป็นข้อมูลร่วมข้อ '+Math.min(m.issue,m.other)+' และ '+Math.max(m.issue,m.other)+' ไม่ถือเป็นผลเฉพาะข้อ':'แยกงานจากข้อ '+m.other+' แล้ว คำตอบและผลตรวจเดิมไม่ได้คัดลอกมายังข้อนี้ ประวัติก่อนแยกยังเก็บอยู่ในข้อ '+m.other;
+ return '<p class="shared-response-note">'+esc(label)+'</p>';
+}
+function phase3LegacyRoundLabel(a,roundNo){
+ const m=phase3LegacyMeta[String(a?.assignment_id||'')];
+ return m?.kind==='original'&&(a.issues||[]).length===1&&Number(a.issues[0].issue_number)===m.issue&&Number(roundNo)<=m.roundCount?' · ประวัติร่วมก่อนแยกงาน':'';
+}
+
 function catalogPanel(assignment,onlyReading,issue=null){
  const panel=document.createElement('section');panel.className='catalog-department-panel';
  const notes=detail._sharedNotes?.assignments?.[assignment.assignment_id]||{};
@@ -421,7 +436,7 @@ function catalogPanel(assignment,onlyReading,issue=null){
  const response=issue?issueResponse(assignment,String(issue.issue_id)).values:assignment;
  const comments=Object.entries({analysis:'System Admin — วิเคราะห์สาเหตุ',fix:'System Admin — การแก้ปัญหา',prevent:'System Admin — การป้องกัน'}).filter(([k])=>String(notes.comments?.[k]||'').trim()).map(([k,title])=>'<p><b>'+esc(title)+':</b> '+esc(notes.comments[k])+'</p>').join('');
  const prior=(completedRounds.get(String(assignment.assignment_id))||[]).slice().sort((a,b)=>Number(a.round_no)-Number(b.round_no));
- const rounds=prior.map(r=>'<details class="prior-round-disclosure"><summary>คำตอบรอบ '+esc(r.round_no)+'</summary>'+fields(r)+(r.rejection_reason?'<p>'+esc(r.rejection_reason)+'</p>':'')+mediaFor([],assignment.assignment_id,false,r.round_no)+'</details>').join('');
+ const rounds=prior.map(r=>'<details class="prior-round-disclosure"><summary>คำตอบรอบ '+esc(r.round_no)+esc(phase3LegacyRoundLabel(assignment,r.round_no))+'</summary>'+fields(r)+(r.rejection_reason?'<p>'+esc(r.rejection_reason)+'</p>':'')+mediaFor([],assignment.assignment_id,false,r.round_no)+'</details>').join('');
  const currentRound=prior.length?Math.max(...prior.map(r=>Number(r.round_no)||0))+1:1;
  panel.innerHTML='<span class="catalog-read-only">ดูอย่างเดียว</span>'+responseStatus(assignment,false)+(assignment.unrelated_requested_at&&assignment.unrelated_reason?'<p><b>เหตุผลแจ้งไม่เกี่ยวข้อง:</b> '+esc(assignment.unrelated_reason)+'</p>':'')+(assignment.responsible_name?'<p>ผู้รับผิดชอบ: '+esc(assignment.responsible_name)+'</p>':'')+(assignment.due_date?'<p>กำหนดเสร็จ: '+esc(assignment.due_date)+'</p>':'')+(fields(response)||'<p class="muted">ยังไม่มีคำตอบ</p>')+comments+(notes.qa_note?'<p><b>หมายเหตุ QA:</b> '+esc(notes.qa_note)+'</p>':'')+(notes.review_comment?'<p><b>ความคิดเห็นตรวจรับ:</b> '+esc(notes.review_comment)+'</p>':'')+mediaFor([],assignment.assignment_id,false,currentRound)+rounds;
  return panel;
@@ -633,7 +648,7 @@ async function render(requestedFocus={}){
   Object.values(issueResponse(a,String(issue.issue_id)).values).some(value=>String(value||'').trim())));
  const multipleRounds=priorRounds.length+(hasCurrentRound?1:0)>1;
  const foldCurrent=multipleRounds&&hasCurrentRound;
- const earlier=priorRounds.map(r=>`<section class="response-prior-round" ${multipleRounds?'data-round-no="'+esc(r.round_no)+'"':''}><h3>การแก้ไขครั้งที่ ${esc(r.round_no)}</h3><p class="muted">เหตุผลที่ส่งกลับ: ${esc(r.rejection_reason||'-')}</p><p><b>รายละเอียดปัญหา/ข้อบกพร่อง:</b> ${esc(r.receiver_problem_detail||'-')}</p><p><b>วิเคราะห์สาเหตุ:</b> ${esc(r.problem_analysis||'-')}</p><p><b>การแก้ปัญหา:</b> ${esc(r.corrective_action||'-')}</p><p><b>การป้องกัน:</b> ${esc(r.preventive_action||'-')}</p><p><b>กำหนดเสร็จ:</b> ${esc(r.due_date||'-')}</p><h3>ไฟล์แนบการแก้ไขรอบนี้</h3>${mediaRoundReady?mediaFor([],a.assignment_id,false,Number(r.round_no)):'<p class="muted">ต้องอัปเดตส่วนแยกรอบไฟล์แนบใน Supabase ก่อนแสดงประวัติไฟล์</p>'}</section>`).join('');
+ const earlier=priorRounds.map(r=>`<section class="response-prior-round" ${multipleRounds?'data-round-no="'+esc(r.round_no)+'"':''}><h3>การแก้ไขครั้งที่ ${esc(r.round_no)}${esc(phase3LegacyRoundLabel(a,r.round_no))}</h3><p class="muted">เหตุผลที่ส่งกลับ: ${esc(r.rejection_reason||'-')}</p><p><b>รายละเอียดปัญหา/ข้อบกพร่อง:</b> ${esc(r.receiver_problem_detail||'-')}</p><p><b>วิเคราะห์สาเหตุ:</b> ${esc(r.problem_analysis||'-')}</p><p><b>การแก้ปัญหา:</b> ${esc(r.corrective_action||'-')}</p><p><b>การป้องกัน:</b> ${esc(r.preventive_action||'-')}</p><p><b>กำหนดเสร็จ:</b> ${esc(r.due_date||'-')}</p><h3>ไฟล์แนบการแก้ไขรอบนี้</h3>${mediaRoundReady?mediaFor([],a.assignment_id,false,Number(r.round_no)):'<p class="muted">ต้องอัปเดตส่วนแยกรอบไฟล์แนบใน Supabase ก่อนแสดงประวัติไฟล์</p>'}</section>`).join('');
  const oldDataNotice=hasLegacyUnarchivedFailure?'<div class="rework-unarchived">รายการนี้เคยตรวจรับไม่ผ่านก่อนที่ระบบบันทึกรอบจะพร้อม ข้อมูลการแก้ไขเดิมถูกล็อกเพื่อไม่ให้เขียนทับ กรุณาตรวจสอบและรัน SQL ซ่อมประวัติงานค้างเดิมก่อนเริ่มการแก้ไขครั้งที่ 2</div>':'';
  // Files attached in earlier rounds are view-only on rework; historical text is immutable in the DB.
  const systemAcceptNote=String(a.system_accept_comment||'').trim();
@@ -986,7 +1001,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
   for(const card of [...original.querySelectorAll('.issue-card')]){card.querySelector(':scope>h3')?.remove();for(const p of card.querySelectorAll(':scope>p:not(.muted)'))p.remove();if(compactAdmin){card.dataset.referenceCode=card.querySelector('.issue-code')?.textContent||'';card.classList.add('admin-source-card');for(const n of [...card.children])if(n.matches('h3,p:not(.muted)'))n.remove();}
    sourceCards.set(String(a.assignment_id)+':'+card.dataset.issueId,card);cardBank.append(card);}
   const group=document.createElement('section');group.className='issue-department-group issue-operation-group'+(compactAdmin?' admin-operation-group':'');group.id=original.id;group.dataset.assignment=a.assignment_id;group.dataset.departmentCode=a.department_code;
-  group.innerHTML='<div class="operation-department-heading"><strong>'+esc(assignmentName(a))+'</strong>'+badge(a)+'</div>';
+  group.innerHTML='<div class="operation-department-heading"><strong>'+esc(assignmentName(a))+'</strong>'+badge(a)+'</div>'+phase3LegacyNotice(a);
   for(const event of reasons.get(String(a.assignment_id))||[]){
    if(event.action==='RETURN'&&a.self_response&&a.requester_review_reason===event.reason)continue;
    group.append(workflowReasonNote(event));
