@@ -273,3 +273,128 @@ html body.dashboard-compact .main.qa-dashboard-image .axis { font-size: 14px; }
 
 /* Phase 4: six KPI cards; retain mobile two-column layout. */
 #dashboardOverview{grid-template-rows:auto minmax(0,1fr) auto}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"]{border-color:#86c99a}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"] strong{color:#166534}
+
+/* Responsive dashboard: use available width, never force charts into a short
+   phone/foldable viewport. Screen only; the fixed-size image export is unchanged. */
+@media screen and (max-width: 1200px), screen and (max-height: 600px), screen and (any-pointer: coarse) and (max-width: 1600px) {
+ html body.dashboard-compact .main:not(.qa-dashboard-image) {
+  --overview-bottom: 24px;
+  min-width: 0;
+  max-width: 1480px;
+  padding: 14px clamp(12px, 2.5vw, 24px) 24px !important;
+ }
+ html body.dashboard-compact #dashboardOverview {
+  height: auto !important;
+  min-height: 0;
+  grid-template-rows: auto auto auto;
+  gap: 14px;
+  container: dashboard-overview / inline-size;
+ }
+ html body.dashboard-compact #dashboardOverview .cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin: 0 !important;
+ }
+ html body.dashboard-compact #dashboardOverview .damage-overview { grid-column: auto; }
+ html body.dashboard-compact #dashboardOverview .stat {
+  min-height: 88px !important;
+  height: auto;
+  padding: 10px 12px !important;
+ }
+ html body.dashboard-compact #dashboardOverview .stat > span:not(.theme-stat-icon) {
+  padding-inline-end: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+ }
+ html body.dashboard-compact #dashboardOverview .stat strong {
+  font-size: clamp(23px, 3.2vw, 32px) !important;
+  margin-top: 5px !important;
+ }
+ html body.dashboard-compact #dashboardOverview .theme-stat-icon { display: none !important; }
+ html body.dashboard-compact #dashboardOverview .charts {
+  --overview-bar-width: clamp(20px, 6cqw, 46px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: auto;
+  align-items: stretch;
+  height: auto;
+  min-height: 0;
+  gap: 14px !important;
+ }
+ html body.dashboard-compact #dashboardOverview .charts > .panel {
+  grid-column: 1 / -1;
+  height: auto !important;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px !important;
+ }
+ html body.dashboard-compact #dashboardOverview .charts h2 { font-size: 17px; line-height: 1.5; }
+ html body.dashboard-compact #dashboardOverview .charts .legend { flex: none; flex-wrap: wrap; gap: 4px 9px; padding-top: 8px !important; }
+ html body.dashboard-compact #dashboardOverview .legend-action { font-size: 13px; line-height: 1.5; padding: 3px 4px; }
+ html body.dashboard-compact #dashboardOverview .charts .bargraph {
+  flex: 0 0 230px !important;
+  height: 230px !important;
+  min-height: 230px !important;
+  margin-top: 12px !important;
+  align-items: stretch;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .plot {
+  height: 100%; min-height: 0; min-width: 0; align-items: stretch;
+  padding-inline: 4px; gap: 6px;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-item {
+  height: 100%; min-width: 36px; min-height: 0;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-rail {
+  flex: 1 1 0px; min-height: 0; margin-top: 24px;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-label {
+  flex: 0 0 30px; height: 30px; padding: 4px 0 0;
+ }
+ html body.dashboard-compact #dashboardOverview .charts .bar-stack { height: 100%; width: 100%; }
+ html body.dashboard-compact #dashboardOverview .charts .axis { padding-bottom: 30px; padding-top: 24px; }
+ html body.dashboard-compact #dashboardOverview .overview-category-layout { flex: 1 0 auto; min-height: 0; padding-top: 8px; gap: 8px; }
+ html body.dashboard-compact #dashboardOverview .overview-category-key { max-height: none; overflow: visible; }
+ html body.dashboard-compact #dashboardOverview .overview-category-layout .qa-issue-ring { width: min(100%, 160px); height: auto; aspect-ratio: 1; margin: 0 auto; }
+ html body.dashboard-compact #dashboardOverview .overview-actions { flex-wrap: wrap; gap: 8px; }
+ html body.dashboard-compact #dashboardOverview .overview-actions > * { min-width: 0; max-width: 100%; }
+ html body.dashboard-compact .main:not(.qa-dashboard-image) > header .welcome { white-space: normal; overflow-wrap: anywhere; }
+ html body.dashboard-compact #allJobFilters { flex-wrap: wrap; }
+ @container dashboard-overview (min-width: 540px) {
+  html body.dashboard-compact #dashboardOverview .cards { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+ }
+ @container dashboard-overview (min-width: 980px) {
+  html body.dashboard-compact #dashboardOverview .cards { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.35fr) !important; }
+ }
+ @container (min-width: 740px) {
+  html body.dashboard-compact #dashboardOverview .charts > .panel { grid-column: span 1; }
+ }
+ @container (max-width: 270px) {
+  html body.dashboard-compact #dashboardOverview .overview-category-layout { display: flex; flex-direction: column; align-items: center; }
+  html body.dashboard-compact #dashboardOverview .overview-category-key { width: 100%; }
+  html body.dashboard-compact #dashboardOverview .overview-category-layout .qa-issue-ring { width: 120px; max-width: 100%; }
+ }
+}
+/* The existing drawer is preferable to a permanent 252px rail on a phone or
+   folded display, even when the browser reports a desktop-width landscape. */
+@media screen and (max-width: 1100px), screen and (max-height: 600px), screen and (any-pointer: coarse) and (max-width: 1600px) {
+ html body.dashboard-compact .qa-app-content { margin-left: 0; min-width: 0; padding-top: 60px; }
+ html body.dashboard-compact .qa-mobile-menu-btn { display: block; }
+ html body.dashboard-compact .qa-sidebar {
+  inset: 0 auto 0 0;
+  width: min(236px, 86vw);
+  height: 100vh; height: 100dvh;
+  border-radius: 0 22px 22px 0;
+  transform: translateX(-110%);
+  visibility: hidden;
+  transition: transform .2s, visibility .2s;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+ }
+ html body.dashboard-compact .qa-sidebar.open { transform: none; visibility: visible; }
+ html body.dashboard-compact .qa-side-brand, html body.dashboard-compact .qa-side-footer { flex-shrink: 0; }
+ html body.dashboard-compact .qa-side-menu { flex: 1 0 auto; overflow: visible; }
+ html body.dashboard-compact .qa-sidebar-overlay { position: fixed; inset: 0; background: #0f172a7a; z-index: 9997; }
+ html body.dashboard-compact .qa-sidebar-overlay.show { display: block; }
+}
