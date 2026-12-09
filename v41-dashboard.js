@@ -7,7 +7,7 @@ const catalogDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok',year:
 if(allJobsMode)document.documentElement.dataset.dashboardView='all';
 const classification=window.QAIssueClassification;
 let selectedCategory='';
-const statuses=[['IN_PROGRESS','กำลังดำเนินงาน','#f4ae3c'],['WAITING_REVIEW','รอตรวจสอบ','#268ae5'],['CLOSED','สำเร็จ','#2cbd7b']];
+const statuses=[['IN_PROGRESS','กำลังดำเนินงาน','#f4ae3c'],['WAITING_REVIEW','รอตรวจสอบ','#268ae5'],['CHECKED','ตรวจสอบแล้ว','#86c99a'],['CLOSED','สำเร็จ','#2cbd7b']];
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=v=>String(v??'').trim().toLowerCase();
 const dt=j=>{const s=String(j.createdDateTime||'');const d=new Date(s.replace(' ','T'));return Number.isNaN(+d)?0:+d};
@@ -64,8 +64,19 @@ function issueRowStatus(e){
  const scoped=QAStatus.scope(e.assignments,{department:selectedDept});
  return QAStatus.aggregate(scoped.map(a=>a.selfReview?{rawStatus:'WAITING_REVIEW'}:a));
 }
+function issueChartStatus(a,issue){
+ if(a.rawStatus==='CLOSED')return certifiedRows?.has(a.assignmentId+':'+issue.issue_id)?'CLOSED':'CHECKED';
+ return a.chartStatus;
+}
+function issueBucket(e){const ranks=['IN_PROGRESS','WAITING_REVIEW','CHECKED','CLOSED'];const states=e.assignments.map(a=>issueChartStatus(a,e.issue));return ranks.find(s=>states.includes(s))||null;}
 function issueStatusLabel(e,status){
+ if(status==='CLOSED'){
+  const active=QAStatus.scope(e.assignments,{department:selectedDept}).filter(a=>a.rawStatus!=='CANCELLED');
+  return active.length&&active.every(a=>issueChartStatus(a,e.issue)==='CLOSED')?'สำเร็จ':'ตรวจสอบแล้ว';
+ }
  const scoped=QAStatus.scope(e.assignments,{department:selectedDept});
+ if(status==='CANCELLED'&&scoped.some(a=>a.unrelatedRequestedAt))return 'ไม่เกี่ยวข้อง';
+ if(scoped.some(a=>a.rawStatus!=='CANCELLED')&&scoped.filter(a=>a.rawStatus!=='CANCELLED').every(a=>a.unrelatedRequestedAt))return 'รอเลือกแผนก';
  if(status==='IN_PROGRESS'&&scoped.length&&scoped.every(a=>a.needsRework&&!a.approvalRequestedAt))return 'ส่งกลับแก้ไข';
  if(scoped.length===1&&scoped[0].selfResponse){
   const a=scoped[0];
@@ -77,7 +88,7 @@ function issueStatusLabel(e,status){
 }
 // Match department and status on the SAME visible assignment. A shared issue's
 // status in another department must not satisfy the selected bar segment.
-function rowMatchesChart(e){return e.assignments.some(a=>(!selectedDept||norm(a.department)===norm(selectedDept))&&(selected==='all'||(selected==='CANCELLED'?a.rawStatus===selected:a.chartStatus===selected)));}
+function rowMatchesChart(e){if(!allJobsMode&&!selectedDept&&selected!=='all'&&selected!=='CANCELLED')return issueBucket(e)===selected;return e.assignments.some(a=>(!selectedDept||norm(a.department)===norm(selectedDept))&&(selected==='all'||(selected==='CANCELLED'?a.rawStatus===selected:issueChartStatus(a,e.issue)===selected)));}
 function certificationLabel(entry){
  if(!certifiedRows)return '';
  const scopes=QAStatus.scope(entry.assignments,{department:selectedDept}).filter(a=>a.rawStatus!=='CANCELLED');
@@ -118,12 +129,14 @@ function deptAssignments(j){const p=window.QA?.profile||{}, dept=norm(p.departme
  return rows;
 }
 function searchMatch(j){if(!allJobsMode)return true;const q=norm($('dashSearch').value);return !q||[j.carCode,j.jobId,j.customerName,j.country,j.serialNo,j.fromDepartment,j.toDepartment,j.problemDetail,j.status,j.location,j.category,...enabledAssignments(j).flatMap(a=>[a.department,...a.issues.map(i=>i.description)])].some(v=>norm(v).includes(q));}
-function selectedGlobalCounts(){const c={IN_PROGRESS:0,WAITING_REVIEW:0,CLOSED:0};
+function selectedGlobalCounts(){const c={IN_PROGRESS:0,WAITING_REVIEW:0,CHECKED:0,CLOSED:0};
  for(const row of globalAggregate?.departments||[]){if(c[row.status]!==undefined)c[row.status]+=Number(row.count)||0;}return c;}
 function render(){base=all.filter(j=>searchMatch(j)&&deptAssignments(j).length>0);
  if(allJobsMode){renderRows();return;}
- const counts=selectedGlobalCounts();
- $('nTotal').textContent=globalAggregate?Object.values(counts).reduce((a,b)=>a+b,0).toLocaleString('th-TH'):'—';
+ const counts={IN_PROGRESS:0,WAITING_REVIEW:0,CHECKED:0,CLOSED:0,...globalAggregate?.issue_counts};
+ $('nTotal').textContent=globalAggregate?Number(globalAggregate.total).toLocaleString('th-TH'):'—';
+ $('nChecked').textContent=globalAggregate?Number(counts.CHECKED).toLocaleString('th-TH'):'—';
+ $('phase4CountNote').textContent=globalAggregate?'สถิติทั้งระบบ: ปัญหานับไม่ซ้ำ · กราฟแผนกนับตามผู้รับผิดชอบ · รายการตามสิทธิ์ผู้ใช้'+(counts.UNASSIGNED?' · ไม่มีงานที่นับในสถานะ '+counts.UNASSIGNED+' ข้อ':''):'';
  $('nProgress').textContent=globalAggregate?counts.IN_PROGRESS.toLocaleString('th-TH'):'—';
  $('nReview').textContent=globalAggregate?counts.WAITING_REVIEW.toLocaleString('th-TH'):'—';
  $('nDone').textContent=globalAggregate?counts.CLOSED.toLocaleString('th-TH'):'—';
@@ -136,7 +149,7 @@ function overviewDepartments(){
 }
 function renderCharts(){
  const depts=overviewDepartments();
- const byDept=new Map(depts.map(d=>[d,{IN_PROGRESS:0,WAITING_REVIEW:0,CLOSED:0}]));
+ const byDept=new Map(depts.map(d=>[d,{IN_PROGRESS:0,WAITING_REVIEW:0,CHECKED:0,CLOSED:0}]));
  for(const e of globalAggregate?.departments||[]){const x=byDept.get(e.department);if(x&&x[e.status]!==undefined)x[e.status]+=Number(e.count)||0;}
  const totals=new Map(depts.map(department=>[department,Object.values(byDept.get(department)).reduce((sum,count)=>sum+count,0)]));
  const peak=Math.max(1,...totals.values());
@@ -185,7 +198,7 @@ function issueFieldsMatch(entry){
  const severity=$('severityFilter')?.value,occurrence=$('occurrenceFilter')?.value;
  return (!severity||severity===entry.issue.severity_code)
   &&(!occurrence||occurrence===entry.issue.occurrence_type)
-  &&(!selectedCategory||selectedCategory===entry.issue.category_code);
+  &&(!selectedCategory||selectedCategory===(entry.issue.category_code||'__UNCLASSIFIED__'));
 }
 function extraChartButton(label,key,value,department='',classes='legend-action'){
  return `<button type="button" class="${classes}" data-chart-field="${key}" data-chart-value="${safe(value)}" data-chart-dept="${safe(department)}" aria-label="${safe(label)}">${safe(label)}</button>`;
@@ -200,13 +213,13 @@ function drawCategoryRing(){
   end+=total?Number(count)*100/total:0;
   return {code,count,start,end,color:colors[index%colors.length]};
  });
- const sum=document.createElement('strong');sum.textContent=total.toLocaleString('th-TH');
+ const sum=document.createElement('strong');sum.textContent=overviewSummary?total.toLocaleString('th-TH'):'—';
  ring.replaceChildren(sum);ring.setAttribute('aria-label',total+' ปัญหา');
  ring.dataset.parts=JSON.stringify(parts);
  if(parts.length)ring.style.setProperty('--issue-ring','conic-gradient('+parts.map(part=>part.color+' '+part.start+'% '+part.end+'%').join(',')+')');
  else ring.style.removeProperty('--issue-ring');
  key.innerHTML=parts.map(({code,color,count})=>{
-  const label=chartCategoryNames.get(code)||code;
+  const label=categoryLabel(code);
   return `<button type="button" class="legend-action" data-chart-field="category" data-chart-value="${safe(code)}"><span><i class="dot" style="background:${color}"></i>${safe(label)}</span><b>${count}</b></button>`;
  }).join('');
 }
@@ -250,8 +263,9 @@ async function loadCategoryNames(){
  const settings=await QA.api.getSettings();
  for(const category of settings.categories||[])chartCategoryNames.set(category.code,category.name);
 }
+function categoryLabel(code){return code==='__UNCLASSIFIED__'?'ยังไม่ระบุประเภท':chartCategoryNames.get(code)||code;}
 function homeFieldsMatch(entry){
- return !homeFilter?.field||entry.issue[chartFields[homeFilter.field]]===homeFilter.value;
+ return !homeFilter?.field||(homeFilter.field==='category'?(entry.issue.category_code||'__UNCLASSIFIED__'):entry.issue[chartFields[homeFilter.field]])===homeFilter.value;
 }
 function occurrenceBadge(code){
  const entry=classification?.occurrences[code];
@@ -274,7 +288,7 @@ function renderRows(){
  if(allJobsMode)renderActiveCatalogFilters();
  else{
   const field=homeFilter.field,value=homeFilter.value;
-  const label=field==='category'?(chartCategoryNames.get(value)||value):field==='occurrence'?classification?.occurrences[value]?.name:
+  const label=field==='category'?categoryLabel(value):field==='occurrence'?classification?.occurrences[value]?.name:
     field==='severity'?value:statuses.find(([code])=>code===selected)?.[1];
   $('listTitle').textContent=[selectedDept,label].filter(Boolean).join(' · ')||'รายการจากกราฟ';
  }
@@ -423,11 +437,11 @@ function updateCatalogOptions(){
  const departments=new Set(),categories=new Set();
  for(const job of all)for(const assignment of enabledAssignments(job)){
   if(assignment.department)departments.add(assignment.department);
-  for(const issue of assignment.issues)if(issue.category_code)categories.add(issue.category_code);
+  for(const issue of assignment.issues)categories.add(issue.category_code||'__UNCLASSIFIED__');
  }
  for(const [id,items,current,labelFor] of [
   ['departmentFilter',departments,selectedDept,code=>code],
-  ['categoryFilter',categories,selectedCategory,code=>chartCategoryNames.get(code)||code]
+  ['categoryFilter',categories,selectedCategory,categoryLabel]
  ]){
   if(current)items.add(current);
   const order=[...items].sort((a,b)=>labelFor(a).localeCompare(labelFor(b),'th'));
@@ -539,21 +553,10 @@ function init(){
  load();
 }
 async function refreshSummary(){const seq=++summaryRequest;
- try{const {data,error}=await window.QA.client.rpc('qa_dashboard_issue_summary',{
-  p_scope:'all',p_date_from:null,p_date_to:null});
-  if(error)throw error;if(!data||!Array.isArray(data.departments))throw new Error('รูปแบบข้อมูลสถิติไม่ถูกต้อง');
-  if(seq!==summaryRequest)return;globalAggregate=data;render();
- }catch(e){if(seq!==summaryRequest)return;globalAggregate=null;render();$('feedback').textContent='โหลดสถิติรวมไม่สำเร็จ: '+String(e?.message||e);}}
-async function refreshOverviewSummary(request){
- try{
-  const {data,error}=await QA.client.rpc('qa_dashboard_overview_v1');
-  if(request!==loadRequest)return;
-  if(error)throw error;
-  overviewSummary=data;render();
- }catch{
-  if(request===loadRequest){overviewSummary=null;render();}
- }
-}
+ try{const {data,error}=await window.QA.client.rpc('qa_phase4_dashboard_v1');
+  if(error)throw error;if(!data||!Array.isArray(data.departments)||!Array.isArray(data.category)||!data.issue_counts)throw new Error('รูปแบบข้อมูลสถิติไม่ถูกต้อง');
+  if(seq!==summaryRequest)return;globalAggregate=data;overviewSummary=data;render();
+ }catch(e){if(seq!==summaryRequest)return;globalAggregate=null;overviewSummary=null;render();$('feedback').textContent='โหลดสถิติรวมไม่สำเร็จ: '+String(e?.message||e);}}
 async function loadRoleMetadata(jobs,request){
  const pending=jobs.slice(),profile=window.QA.profile;let failures=0;
  const workers=Array.from({length:Math.min(4,pending.length)},async()=>{
@@ -574,10 +577,10 @@ async function loadRoleMetadata(jobs,request){
    // RETURN is recorded in audit history, not in the assignment's rework flag.
    // Read only for receiving departments that may access this internal history.
    if(['user','department_admin'].includes(profile.role)&&job.departmentAssignments.some(a=>norm(a.department)===norm(profile.department)&&a.rawStatus==='IN_PROGRESS'&&!a.approvalRequestedAt&&!a.needsRework)){
-    const history=await QA.client.rpc('qa_v38_job_history',{p_job_id:job.jobId});
+    const history=await QA.client.rpc('qa_job_timeline_v1',{p_job_id:job.jobId});
     if(!history.error&&Array.isArray(history.data))for(const a of job.departmentAssignments){
      if(norm(a.department)!==norm(profile.department))continue;
-     const events=history.data.filter(e=>norm(e.department_code)===norm(a.department)&&e.action!=='SAVE_DRAFT').sort((x,y)=>Date.parse(y.created_at)-Date.parse(x.created_at));
+     const events=history.data.filter(e=>String(e.assignment_id||'')===a.assignmentId&&e.action!=='SAVE_DRAFT').sort((x,y)=>Date.parse(y.created_at)-Date.parse(x.created_at));
      a.returnedFromHead=events[0]?.action==='RETURN';
     }
    }
@@ -621,13 +624,13 @@ async function load(){
  const request=++loadRequest;
  visibleCatalogJobs=[];
  certifiedRows=null;
- void QA.client.rpc('qa_executive_list_v1').then(({data,error})=>{
+ void QA.client.rpc('qa_phase4_certifications_v1').then(({data,error})=>{
   if(request!==loadRequest||error||!Array.isArray(data))return;
   certifiedRows=new Set(data.map(([assignment,issue])=>assignment+':'+issue));
   renderRows();
  }).catch(()=>{});
  $('feedback').textContent='กำลังโหลดรายการงานที่มีสิทธิ์ดู...';
- if(!allJobsMode){void refreshReceivers(request);void refreshSummary();void refreshOverviewSummary(request);}
+ if(!allJobsMode){void refreshReceivers(request);void refreshSummary();}
  try{
    const profile=window.QA?.profile||{};
    const listRpc=allJobsMode?'qa_all_jobs_list_v1':'qa_dashboard_department_issue_list';

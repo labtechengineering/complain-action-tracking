@@ -146,7 +146,7 @@ function formatRequestDate(date){
 }
 function responseStatus(a,canReopen){
  const state=String(a.status||'').toUpperCase();let title;
- if(state==='CLOSED')title='ผู้แจ้งตรวจรับผ่านแล้ว — ปิดงาน';
+ if(state==='CLOSED')title=assignmentStatus(a)==='สำเร็จ'?'รับรองแล้ว — สำเร็จ':'ผู้แจ้งตรวจสอบผ่านแล้ว — รอรับรอง';
  else if(state==='WAITING_REVIEW')title='ส่งงานแล้ว — รอฝ่ายผู้แจ้งตรวจรับ';
  else if(state==='IN_PROGRESS'&&a.approval_requested_at)title='ส่งให้หัวหน้าตรวจสอบแล้ว — รอหัวหน้าอนุมัติ';
  else if(state==='IN_PROGRESS'&&a.needs_rework)title='ส่งกลับแก้ไข';
@@ -159,11 +159,15 @@ async function loadCategoryNames(){const {data,error}=await QA.client.from('qa_s
 function categoryName(code,other=''){const key=String(code||'');return (categoryNames.get(key)||'ไม่พบชื่อประเภทปัญหา')+(String(other).trim()?': '+String(other).trim():'');}
 const setNote=(s,bad=false)=>{$('feedback').textContent=s;$('feedback').style.color=bad?'#b91c1c':'#166534';};
 async function rpc(name,args){const {data,error}=await QA.client.rpc(name,args);if(error)throw error;return data;}
-function label(s){return QAStatus.label(QAStatus.canonical(s));}
+function label(s){return s==='CLOSED'?'ตรวจสอบแล้ว':QAStatus.label(QAStatus.canonical(s));}
 function assignmentName(a){return a.department_code+(a.self_response?' · ตอบเอง':'');}
-function assignmentStatus(a){
+function assignmentStatus(a,issue=null){
+ if(a.status==='CLOSED'){
+  const pairs=issue?[issue]:(a.issues||[]);
+  return pairs.length&&pairs.every(i=>executiveCertificate(a,i))?'สำเร็จ':'ตรวจสอบแล้ว';
+ }
  if(a.status==='CANCELLED'&&a.unrelated_requested_at)return 'ไม่เกี่ยวข้อง';
- if(a.unrelated_requested_at&&a.status!=='CANCELLED')return 'รอยืนยันไม่เกี่ยวข้อง';
+ if(a.unrelated_requested_at&&a.status!=='CANCELLED')return 'รอเลือกแผนก';
  if(a.status==='IN_PROGRESS'&&!a.approval_requested_at&&a.needs_rework)return 'ส่งกลับแก้ไข';
  if(a.self_response&&a.status==='IN_PROGRESS'){
   if(a.approval_requested_at)return 'รอหัวหน้าตรวจ';
@@ -341,11 +345,11 @@ function captureDetailFocus(){
 function nextDetailStep(a,issue){
  if(!a||a._catalogRead||detail._catalogOnly||(issue&&a._actionIssueIds&&!a._actionIssueIds.includes(String(issue.issue_id))))return null;
  const q=QAWorkflow.permissions(QA.profile,detail,a,{legacyLocked:a._legacyLocked===true});
- if(q.canResolveUnrelated)return {text:'รอคุณพิจารณาแผนกรับผิดชอบ',selector:'.unrelated-routing button'};
+ if(q.canResolveUnrelated)return {text:'รอคุณเลือกแผนกผู้รับผิดชอบใหม่',selector:'.unrelated-routing button'};
  if(q.canFinalReview)return {text:'รอคุณตรวจรับงาน',selector:'[data-response-action="REQUESTER_PASS"]',review:true};
  if(q.canApprove)return {text:'รอคุณอนุมัติ',selector:'[data-response-action="APPROVE"]',review:true};
  if(q.canAccept&&!q.system)return {text:'รอคุณรับงาน',selector:'[data-response-action="ACCEPT"]'};
- if(q.canEdit)return {text:'รอคุณดำเนินการ',selector:'[data-guide-edit], [data-response-action="SUBMIT"], [data-response-action="HEAD_SEND"], [data-response-action="REQUEST_APPROVAL"], [data-response-action="SAVE_DRAFT"]'};
+ if(q.canEdit)return {text:a.needs_rework&&q.responsible?'รอคุณแก้ไขคำตอบที่ส่งกลับ':'รอคุณดำเนินการ',selector:'[data-guide-edit], [data-response-action="SUBMIT"], [data-response-action="HEAD_SEND"], [data-response-action="REQUEST_APPROVAL"], [data-response-action="SAVE_DRAFT"]'};
  if(q.system&&detail._executive&&a.status==='CLOSED'&&!a.unrelated_requested_at&&issue&&!executiveCertificate(a,issue))return {text:'รอคุณรับรอง',selector:'[data-action="CERTIFY"]',review:true};
  return null;
 }
@@ -429,6 +433,16 @@ function phase3LegacyRoundLabel(a,roundNo){
  return m?.kind==='original'&&(a.issues||[]).length===1&&Number(a.issues[0].issue_number)===m.issue&&Number(roundNo)<=m.roundCount?' · ประวัติร่วมก่อนแยกงาน':'';
 }
 
+function phase4Author(a,issue){
+ const issueId=String(issue?.issue_id||'');if(!issueId)return '';
+ const values=issueResponse(a,issueId).values;
+ if(!['problem_analysis','corrective_action','preventive_action'].some(k=>String(values?.[k]||'').trim()))return '';
+ const events=detail._workflow_history||[];
+ const lastFail=events.filter(e=>String(e.assignment_id)===String(a.assignment_id)&&e.action==='REQUESTER_FAIL').at(-1);
+ const result=events.filter(e=>String(e.assignment_id)===String(a.assignment_id)&&((e.action==='SAVE_DRAFT'&&!e.details?.kind)||(a.self_response&&e.details?.kind==='SELF_RESPONSE'&&['REQUEST_APPROVAL','REQUESTER_PASS'].includes(e.action)))&&String(e.details?.issue_id||'')===issueId&&(!lastFail||Date.parse(e.created_at)>=Date.parse(lastFail.created_at))).at(-1);
+ return result?.actor_name||'ไม่พบชื่อผู้ตอบที่ยืนยันได้';
+}
+function phase4AuthorHtml(a,issue){const author=phase4Author(a,issue);return author?'<p class="phase4-author"><b>ผู้ตอบ:</b> '+esc(author)+'</p>':'';}
 function catalogPanel(assignment,onlyReading,issue=null){
  const panel=document.createElement('section');panel.className='catalog-department-panel';
  const notes=detail._sharedNotes?.assignments?.[assignment.assignment_id]||{};
@@ -438,7 +452,7 @@ function catalogPanel(assignment,onlyReading,issue=null){
  const prior=(completedRounds.get(String(assignment.assignment_id))||[]).slice().sort((a,b)=>Number(a.round_no)-Number(b.round_no));
  const rounds=prior.map(r=>'<details class="prior-round-disclosure"><summary>คำตอบรอบ '+esc(r.round_no)+esc(phase3LegacyRoundLabel(assignment,r.round_no))+'</summary>'+fields(r)+(r.rejection_reason?'<p>'+esc(r.rejection_reason)+'</p>':'')+mediaFor([],assignment.assignment_id,false,r.round_no)+'</details>').join('');
  const currentRound=prior.length?Math.max(...prior.map(r=>Number(r.round_no)||0))+1:1;
- panel.innerHTML='<span class="catalog-read-only">ดูอย่างเดียว</span>'+responseStatus(assignment,false)+(assignment.unrelated_requested_at&&assignment.unrelated_reason?'<p><b>เหตุผลแจ้งไม่เกี่ยวข้อง:</b> '+esc(assignment.unrelated_reason)+'</p>':'')+(assignment.responsible_name?'<p>ผู้รับผิดชอบ: '+esc(assignment.responsible_name)+'</p>':'')+(assignment.due_date?'<p>กำหนดเสร็จ: '+esc(assignment.due_date)+'</p>':'')+(fields(response)||'<p class="muted">ยังไม่มีคำตอบ</p>')+comments+(notes.qa_note?'<p><b>หมายเหตุ QA:</b> '+esc(notes.qa_note)+'</p>':'')+(notes.review_comment?'<p><b>ความคิดเห็นตรวจรับ:</b> '+esc(notes.review_comment)+'</p>':'')+mediaFor([],assignment.assignment_id,false,currentRound)+rounds;
+ panel.innerHTML='<span class="catalog-read-only">ดูอย่างเดียว</span>'+responseStatus(assignment,false)+(assignment.unrelated_requested_at&&assignment.unrelated_reason?'<p><b>เหตุผลแจ้งไม่เกี่ยวข้อง:</b> '+esc(assignment.unrelated_reason)+'</p>':'')+(assignment.responsible_name?'<p>ผู้รับผิดชอบ: '+esc(assignment.responsible_name)+'</p>':'')+(assignment.due_date?'<p>กำหนดเสร็จ: '+esc(assignment.due_date)+'</p>':'')+phase4AuthorHtml(assignment,issue||((assignment.issues||[]).length===1?assignment.issues[0]:null))+(fields(response)||'<p class="muted">ยังไม่มีคำตอบ</p>')+comments+(notes.qa_note?'<p><b>หมายเหตุ QA:</b> '+esc(notes.qa_note)+'</p>':'')+(notes.review_comment?'<p><b>ความคิดเห็นตรวจรับ:</b> '+esc(notes.review_comment)+'</p>':'')+mediaFor([],assignment.assignment_id,false,currentRound)+rounds;
  return panel;
 }
 function appendCatalogUnassigned(parent,issues){
@@ -659,7 +673,7 @@ async function render(requestedFocus={}){
  ${systemAcceptHtml}
  ${showResponse?(hideEmptyRework?`${earlier}${oldDataNotice}<p class="requester-return-result" role="status"><strong>ตรวจสอบไม่ผ่าน — ส่งกลับแก้ไข</strong><span>${esc(rejectedReason||'รอแผนกดำเนินการแก้ไข')}</span></p><div class="no-print actions"></div>`:`${earlier}${oldDataNotice}${afterRejection?'<p class="rework-reminder">ส่งกลับแก้ไข · ตรวจคำตอบและส่งตรวจอีกครั้งเมื่อแก้ไขเสร็จ</p>':''}
  ${foldCurrent?'<details class="prior-round-disclosure current-round-disclosure" data-round-key="'+esc(a.assignment_id+':'+roundNumber)+'"><summary>การแก้ไขครั้งที่ '+roundNumber+'</summary>':''}
- <p class="response-responsible"><b>ผู้รับผิดชอบ:</b> ${esc(a.responsible_name||a.responsible_user||'ยังไม่รับงาน')}</p>
+ <p class="phase4-author" hidden></p><p class="response-responsible"><b>ผู้รับผิดชอบ:</b> ${esc(a.responsible_name||a.responsible_user||'ยังไม่รับงาน')}</p>
  ${!detail.request_due_date&&a.due_date?`<p class="response-due-row"><b>กำหนดเสร็จ:</b> ${esc(formatRequestDate(a.due_date))}</p>`:''}
  <p class="prior-shared-answer muted" hidden>คำตอบเดิมที่แผนกเคยบันทึกรวมหลายปัญหา</p><div class="response-fields-grid"><label class="field response-field-card" data-field-step="1">รายละเอียดปัญหา/ข้อบกพร่อง<textarea class="recv" ${!canEditCurrent?'disabled':''}>${esc(a.receiver_problem_detail||'')}</textarea></label>
  <label class="field response-field-card" data-field-step="2">วิเคราะห์สาเหตุ<textarea class="analysis" ${!canEditCurrent?'disabled':''}>${esc(a.problem_analysis||'')}</textarea></label>
@@ -708,7 +722,7 @@ async function render(requestedFocus={}){
  // Direct forwarding replaces new unrelated-return requests. Existing pending cases remain resolvable.
  if(rights.canResolveUnrelated){
   const routing=document.createElement('div');routing.className='unrelated-routing no-print';
-  routing.innerHTML='<h3>พิจารณาแผนกรับผิดชอบ</h3><div class="unrelated-choices"><label><input type="radio" name="unrelated-'+esc(a.assignment_id)+'" value="change"> เปลี่ยนแผนก</label><label><input type="radio" name="unrelated-'+esc(a.assignment_id)+'" value="cancel"> ยืนยันไม่เกี่ยวข้อง</label><label><input type="radio" name="unrelated-'+esc(a.assignment_id)+'" value="reject"> ให้แผนกเดิมรับเรื่อง</label></div><div class="unrelated-target-fields" hidden><label>ปัญหาที่ต้องการเปลี่ยน<select class="unrelated-issue">'+a.issues.map(i=>'<option value="'+esc(i.issue_id)+'">ปัญหา '+esc(i.issue_number)+' · '+esc(i.description)+'</option>').join('')+'</select></label><label>ฝ่ายรับเรื่องใหม่<select class="unrelated-target"><option value="">เลือกแผนกใหม่</option>'+receivingDepartments.filter(d=>d.code!==a.department_code).map(d=>'<option value="'+esc(d.code)+'">'+esc(d.code)+'</option>').join('')+'</select></label></div>';
+  routing.innerHTML='<h3>เลือกแผนกผู้รับผิดชอบใหม่</h3><div class="unrelated-choices"><label><input type="radio" name="unrelated-'+esc(a.assignment_id)+'" value="change" checked> เลือกแผนกใหม่</label><label><input type="radio" name="unrelated-'+esc(a.assignment_id)+'" value="cancel"> ยืนยันไม่เกี่ยวข้อง</label><label><input type="radio" name="unrelated-'+esc(a.assignment_id)+'" value="reject"> ให้แผนกเดิมรับเรื่อง</label></div><div class="unrelated-target-fields"><label>ปัญหาที่ต้องการเปลี่ยน<select class="unrelated-issue">'+a.issues.map(i=>'<option value="'+esc(i.issue_id)+'">ปัญหา '+esc(i.issue_number)+' · '+esc(i.description)+'</option>').join('')+'</select></label><label>ฝ่ายรับเรื่องใหม่<select class="unrelated-target"><option value="">เลือกแผนกใหม่</option>'+receivingDepartments.filter(d=>d.code!==a.department_code).map(d=>'<option value="'+esc(d.code)+'">'+esc(d.code)+'</option>').join('')+'</select></label></div>';
   for(const input of routing.querySelectorAll('input[type=radio]'))input.onchange=()=>{routing.querySelector('.unrelated-target-fields').hidden=input.value!=='change';};
   const confirmButton=document.createElement('button');confirmButton.type='button';confirmButton.textContent='ยืนยัน';confirmButton.onclick=()=>{const choice=routing.querySelector('input[type=radio]:checked')?.value;if(!choice){setNote('กรุณาเลือกผลการพิจารณาก่อนยืนยัน',true);return;}if(choice==='change')resolveUnrelatedReceiver(a,routing,confirmButton);else if(choice==='reject')act(a,'UNRELATED_REJECT',el);else act(a,'UNRELATED_CONFIRM',el);};routing.append(confirmButton);el.append(routing);
  }
@@ -786,6 +800,7 @@ async function render(requestedFocus={}){
    el.dataset.editorKey=String(a.assignment_id)+':'+issueId;
    const saved=responseDrafts.get(el.dataset.draftKey);
    const current=issueResponse(a,issueId);
+   const authorNode=el.querySelector('.phase4-author'),author=phase4Author(a,issue);if(authorNode){authorNode.textContent=author?'ผู้ตอบ: '+author:'';authorNode.hidden=!author;}
    let anyAnswer=false;
    for(const [selector,field] of fields){
     const value=String(current.values[field]||'');
@@ -816,7 +831,7 @@ async function render(requestedFocus={}){
  appendCatalogUnassigned(list,unassigned);
  appendDamageTotal(unassigned.length?list.lastElementChild:issueSheet,loaded[7]);
  if(!catalogOnly)QAWork.mount({detail,jobId,notes:{issues:{...detail._sharedNotes.issues,...loaded[5].value.issues},assignments:{...detail._sharedNotes.assignments,...loaded[5].value.assignments}},root:issueSheet,media,getUrl,rpc,note:setNote,render,
-  queueEvents:queueRequestEvents,sendEvents:sendRequestLines,complete:returnHome});
+  queueEvents:queueRequestEvents,sendEvents:sendRequestLines,complete:returnHome,prepareForward:async(a,issueId)=>!activePickers.some(p=>p.isPreparing())&&![...responseDrafts.keys()].some(key=>key.startsWith(String(a.assignment_id)+':'))&&![...responseQueues.entries()].some(([key,rows])=>key.startsWith(String(a.assignment_id)+':')&&rows.length)});
  renderTracker(detail);
  renderHistory(loaded[4]);
  detailState('ready');
@@ -993,7 +1008,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
  const storage=document.createElement('div');storage.className='issue-response-storage';storage.hidden=true;
  const cardBank=document.createElement('div'),panelBank=document.createElement('div');storage.append(cardBank,panelBank);
  const attention=a=>{const text=a._catalogRead||a.self_response?'':QAWorkflow.reviewAttention(QA.profile,detail,a);return text?'<span class="review-attention"><span aria-hidden="true">●</span> '+esc(text)+'</span>':'';};
- const statusBadge=a=>'<span class="issue-status '+esc(QAStatus.canonical(a.status))+'">'+esc(assignmentStatus(a))+'</span>';
+ const statusBadge=(a,issue=null)=>'<span class="issue-status '+esc(QAStatus.canonical(a.status))+'">'+esc(assignmentStatus(a,issue))+'</span>';
  const badge=a=>attention(a)+statusBadge(a);
  for(const original of [...issueHost.querySelectorAll('.issue-department-group')]){
   const a=assignments.find(x=>String(x.assignment_id)===original.dataset.assignment);if(!a)continue;
@@ -1026,7 +1041,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
   const severityCode=/^S[1-4]$/.test(level)?level:'';
   const severityBadge=severityCode?(classification?.badge(severityCode)||'<span class="qa-severity '+severityCode+'">'+severityCode+'</span>'):'';
   const issueLabel='ปัญหา '+i.issue_number+': '+i.description+(severityCode?' · ระดับความรุนแรง '+severityCode:'');
-  fold.innerHTML='<summary aria-label="'+esc(issueLabel)+'"><span class="issue-row-number">'+esc(i.issue_number)+'.</span><span class="issue-row-description"><span class="issue-row-name" title="'+esc(i.description)+'">'+esc(categoryName(i.category_code,i.category_other||''))+'</span>'+severityBadge+'</span><span class="issue-row-departments">'+related.map(a=>'<span class="issue-department-state" data-filter-assignment="'+esc(a.assignment_id)+'"><span class="issue-responsible-department">'+esc(assignmentName(a))+'</span>'+statusBadge(a)+'</span>').join('')+'</span><span class="issue-row-chevron" aria-hidden="true"></span></summary>';
+  fold.innerHTML='<summary aria-label="'+esc(issueLabel)+'"><span class="issue-row-number">'+esc(i.issue_number)+'.</span><span class="issue-row-description"><span class="issue-row-name" title="'+esc(i.description)+'">'+esc(categoryName(i.category_code,i.category_other||''))+'</span>'+severityBadge+'</span><span class="issue-row-departments">'+related.map(a=>'<span class="issue-department-state" data-filter-assignment="'+esc(a.assignment_id)+'"><span class="issue-responsible-department">'+esc(assignmentName(a))+'</span>'+statusBadge(a,i)+'</span>').join('')+'</span><span class="issue-row-chevron" aria-hidden="true"></span></summary>';
   // Show each issue's facts once, above all of its receiving departments.
   const body=document.createElement('div');body.className='issue-disclosure-body';
   body.innerHTML='<div class="issue-source-before-work"></div><div class="admin-department-list"></div><h3 class="issue-operations-title" hidden></h3><div class="issue-operation-host" hidden></div>';
@@ -1072,7 +1087,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
     const sources=group._sourceDisclosure;group._sourceParent.prepend(sources);if(sources?.tagName==='DETAILS')sources.open=false;panelBank.append(group);
    }
    const host=body.querySelector('.issue-operation-host');
-   for(const a of related){let group=groups.get(String(a.assignment_id));if(!group)continue;if(!a._catalogRead&&a._actionIssueIds&&!a._actionIssueIds.includes(String(i.issue_id))){const read=document.createElement('section');read.className='catalog-department-panel';read.dataset.extraReadPair='1';read.append(catalogPanel(a,false,i));const dest=departmentFolds.get(String(a.assignment_id))||host;dest.querySelector(':scope > .catalog-department-panel')?.remove();dest.append(read);continue;}if(a._catalogRead){group.querySelector('.catalog-department-panel')?.remove();group.append(catalogPanel(a,true,i));}group.querySelector('.department-panel')?._mountIssue?.(i);const card=sourceCards.get(String(a.assignment_id)+':'+String(i.issue_id));if(card){if(compactAdmin){const duplicate=related.indexOf(a)>0;for(const n of card.children)if(n.matches('b,.media,.muted'))n.hidden=duplicate;group._sourceDisclosure.hidden=true;group.querySelector('.operation-department-heading').hidden=related.length===1;card.classList.toggle('admin-duplicate-source',duplicate);}
+   for(const a of related){let group=groups.get(String(a.assignment_id));if(!group)continue;if(!a._catalogRead&&a._actionIssueIds&&!a._actionIssueIds.includes(String(i.issue_id))){const read=document.createElement('section');read.className='catalog-department-panel';read.dataset.extraReadPair='1';const incoming=window.QAWork?.incomingContext(a,i,detail._workflow_history,media,getUrl);if(incoming)read.append(incoming);read.append(catalogPanel(a,false,i));const dest=departmentFolds.get(String(a.assignment_id))||host;dest.querySelector(':scope > .catalog-department-panel')?.remove();dest.append(read);continue;}if(a._catalogRead){group.querySelector('.catalog-department-panel')?.remove();group.append(catalogPanel(a,true,i));}group.querySelector('.department-panel')?._mountIssue?.(i);group.querySelectorAll(':scope > .phase4-incoming').forEach(n=>n.remove());const incoming=window.QAWork?.incomingContext(a,i,detail._workflow_history,media,getUrl);if(incoming){const ownPanel=group.querySelector('.department-panel,.unaccepted-actions,.catalog-department-panel');if(ownPanel)ownPanel.before(incoming);else group.append(incoming);}const card=sourceCards.get(String(a.assignment_id)+':'+String(i.issue_id));if(card){if(compactAdmin){const duplicate=related.indexOf(a)>0;for(const n of card.children)if(n.matches('b,.media,.muted'))n.hidden=duplicate;group._sourceDisclosure.hidden=true;group.querySelector('.operation-department-heading').hidden=related.length===1;card.classList.toggle('admin-duplicate-source',duplicate);}
    group._sourceDisclosure.querySelector('.source-issue-holder').append(card);}group.classList.toggle('admin-department-frame',compactAdmin&&related.length>1);const departmentFold=departmentFolds.get(String(a.assignment_id));mountExecutiveControls(group,a,i,related);applyStepGuide(group,a,i);if(departmentFold){departmentFold.append(group);}else if(!group._accepted)body.querySelector('.issue-source-before-work').append(group);else host.append(group);}
    const files=body.querySelector('.live-source-attachments');const first=related.length?sourceCards.get(String(related[0].assignment_id)+':'+String(i.issue_id)):null;if(files&&first&&first.querySelector('.media')){files.append(first);files.hidden=false;}for(const a of related){const group=groups.get(String(a.assignment_id));if(group){const legacyDue=group.querySelector('.response-due-row');if(legacyDue)legacyDue.hidden=Boolean(requesterDue);group._sourceDisclosure.hidden=true;group.classList.toggle('live-single-department',related.length===1);group.querySelector('.operation-department-heading').hidden=related.length===1||departmentFolds.has(String(a.assignment_id));}}
    const hasOperations=host.children.length>0;host.hidden=!hasOperations;body.querySelector('.issue-operations-title').hidden=true;
@@ -1104,7 +1119,7 @@ const historyActions={
 };
 const historyStatusNames={
  OPEN:'รอรับงาน',IN_PROGRESS:'กำลังดำเนินงาน',WAITING_REVIEW:'รอฝ่ายผู้แจ้งตรวจรับ',
- HEAD_REVIEW:'รอหัวหน้าตรวจ',REWORK:'ส่งกลับแก้ไข',CLOSED:'สำเร็จ',CANCELLED:'ยกเลิก'
+ HEAD_REVIEW:'รอหัวหน้าตรวจ',REWORK:'ส่งกลับแก้ไข',CLOSED:'ตรวจสอบแล้ว',CANCELLED:'ยกเลิก'
 };
 const historyDate=new Intl.DateTimeFormat('th-TH',{dateStyle:'medium',timeZone:'Asia/Bangkok'});
 const historyTime=new Intl.DateTimeFormat('th-TH',{timeStyle:'medium',timeZone:'Asia/Bangkok'});
@@ -1130,7 +1145,7 @@ function timelineEntries(events){
 }
 function historyTitle(event,previous){
  const details=event.details||{};
- if(details.kind==='EXEC_CERTIFY')return 'รับรอง · '+event.department_code;
+ if(details.kind==='EXEC_CERTIFY')return 'รับรองแล้ว · สำเร็จ · '+event.department_code;
  if(details.kind==='EXEC_RECHECK')return 'ส่งให้ตรวจสอบอีกครั้ง · '+event.department_code;
  if(isForwardHistory(event)){
   const from=details.source_department||event.department_code;
@@ -1240,7 +1255,7 @@ function renderTracker(d){
   $('jobTrackerNumber').textContent=d.car_code||d.job_id;
   $('trackerScope').textContent='สถานะรวมของใบงาน';
    const returned=status==='IN_PROGRESS'&&assignments.length>0&&assignments.every(a=>a.needs_rework&&!a.approval_requested_at);
-  $('jobTracker').setAttribute('aria-label','ข้อมูลใบงาน · '+(returned?'ส่งกลับแก้ไข':status==='WAITING_REVIEW'?'รอฝ่ายผู้แจ้งตรวจรับ':QAStatus.label(status)));
+  $('jobTracker').setAttribute('aria-label','ข้อมูลใบงาน · '+(returned?'ส่งกลับแก้ไข':status==='WAITING_REVIEW'?'รอฝ่ายผู้แจ้งตรวจรับ':(status==='CLOSED'?(assignments.filter(a=>a.status==='CLOSED').every(a=>assignmentStatus(a)==='สำเร็จ')?'สำเร็จ':'ตรวจสอบแล้ว'):QAStatus.label(status))));
   const origin=d.from_department==='SYSTEM'?'System Admin':d.from_department||'-';
   const self=assignments.some(a=>a.self_response),receivers=[...new Set(assignments.filter(a=>!a.self_response).map(a=>a.department_code))];
   $('recordOrigin').textContent=origin+(self?' · ตอบเอง':'');
@@ -1263,7 +1278,8 @@ function renderTracker(d){
    certified.classList.toggle('ready',eligible.some(([a,i])=>!executiveCertificate(a,i)));
    certified.parentElement.classList.toggle('awaiting-certification',!certified.hidden&&current===3&&!complete&&eligible.length>0);
    certified.querySelector('.track-node').textContent=complete?'✓':'5';
-   certified.querySelector('.track-label').textContent=complete?'รับรองแล้ว':'รับรอง';
+   certified.querySelector('.track-label').textContent=complete?'สำเร็จ':'รับรอง';
+   const allPairs=assignments.filter(a=>a.status!=='CANCELLED').flatMap(a=>(a.issues||[]).map(i=>[a,i]));const allComplete=allPairs.length>0&&allPairs.every(([a,i])=>a.status==='CLOSED'&&executiveCertificate(a,i));const closedLabel=$('jobTracker').querySelector('.track-closed-label');if(closedLabel)closedLabel.textContent=certified.hidden&&allComplete?'สำเร็จ':'ตรวจสอบแล้ว';
    certified.disabled=eligible.length===0;
    certified.onclick=()=>{
     const [assignment,issue]=eligible.find(([a,i])=>!executiveCertificate(a,i))||eligible[0]||[];
@@ -1288,7 +1304,7 @@ function renderTracker(d){
  function choose(code){selectedDepartment=selectedDepartment===code?'':code;trackerDepartment=selectedDepartment;updateTracker();if(selectedDepartment){const a=all.find(a=>a.department_code===selectedDepartment);if(a)guideDetail({assignmentId:a.assignment_id,navigate:true});}}
  if(departments.length>1){
   const any=document.createElement('button');any.type='button';any.dataset.department='';any.textContent='ทั้งหมด';any.onclick=()=>{selectedDepartment='';trackerDepartment='';updateTracker();};chips.append(any);
-  departments.forEach(code=>{const b=document.createElement('button');b.type='button';b.dataset.department=code;b.textContent=code+' · '+QAStatus.label(QAStatus.aggregate(all.filter(a=>a.department_code===code)));b.onclick=()=>choose(code);chips.append(b);});
+  departments.forEach(code=>{const b=document.createElement('button');b.type='button';b.dataset.department=code;b.textContent=code+' · '+(QAStatus.aggregate(all.filter(a=>a.department_code===code))==='CLOSED'?(all.filter(a=>a.department_code===code&&a.status==='CLOSED').every(a=>assignmentStatus(a)==='สำเร็จ')?'สำเร็จ':'ตรวจสอบแล้ว'):QAStatus.label(QAStatus.aggregate(all.filter(a=>a.department_code===code))));b.onclick=()=>choose(code);chips.append(b);});
  }
  updateTracker();
 }
@@ -1299,12 +1315,10 @@ async function resolveUnrelatedReceiver(a,root,button){
  const issueId=root.querySelector('.unrelated-issue').value,target=root.querySelector('.unrelated-target').value;
  if(!target){setNote('กรุณาเลือกฝ่ายรับเรื่องใหม่',true);return;}
  const issue=a.issues.find(i=>String(i.issue_id)===issueId);if(!issue)return;
- const others=detail.assignments.filter(x=>x.status!=='CANCELLED'&&x.assignment_id!==a.assignment_id&&x.issues.some(i=>String(i.issue_id)===issueId)).map(x=>x.department_code);
- const departments=[...new Set([...others,target])];
  if(!confirm('ย้ายเฉพาะปัญหา '+issue.issue_number+' จาก '+a.department_code+' ไป '+target+'?\nปัญหาข้ออื่นของแผนกนี้และฝ่ายรับเรื่องอื่นยังคงเดิม'))return;
  button.disabled=true;
  try{
-  const result=await rpc('qa_v51_resolve_unrelated_change',{p_issue_id:issueId,p_assignment_id:a.assignment_id,p_expected_version:a.version,p_departments:departments});
+  const result=await rpc('qa_phase4_resolve_v1',{p_issue_id:issueId,p_assignment_id:a.assignment_id,p_expected_version:a.version,p_department:target});
   await render();
   
   if(result.event_id){const event={event_id:result.event_id,issue_id:issueId,issue_number:issue.issue_number,old_departments:result.old_departments,new_departments:result.new_departments};sessionStorage.setItem('qa-v49-pending-line:'+jobId,JSON.stringify(event));await notifyReceiverChange(event);}
@@ -1322,6 +1336,7 @@ async function returnHome(action){
  return QAReturn.home(action);
 }
 function issueResponse(assignment,issueId){
+ if(!(assignment.issues||[]).some(i=>String(i.issue_id)===String(issueId)))return {values:{},shared:false};
  const parts=assignment.issue_response_parts;
  if(!parts)return {values:assignment,shared:(assignment.issues||[]).length>1};
  if(parts.answers?.[issueId])return {values:parts.answers[issueId],shared:false};
@@ -1363,6 +1378,7 @@ const draftActions=['SAVE_DRAFT','REQUEST_APPROVAL','HEAD_SEND'];
 const submitActions=['REQUEST_APPROVAL','HEAD_SEND'];
 async function act(a,action,el){
  if(pendingAssignmentActions.has(a.assignment_id))return;
+ if((a.issues||[]).length>1&&action!=='SAVE_DRAFT'&&!confirm('งานเก่านี้ใช้สถานะร่วมกันทั้งข้อ '+a.issues.map(i=>i.issue_number).join(', ')+' การดำเนินการจะมีผลกับทุกข้อที่ใช้ Assignment นี้ หากต้องการแก้เพียงข้อเดียว ให้ยกเลิกและติดต่อผู้ดูแล ยืนยันดำเนินการทั้งชุดหรือไม่?'))return;
  const {issueId,editorKey,draftKey,queueKey}=el.dataset;
  if(!await QAWork.flushAll()){setNote('ยังมีคอมเมนต์ที่บันทึกไม่สำเร็จ',true);return;}
  if(pendingAssignmentActions.has(a.assignment_id)||el.dataset.issueId!==issueId)return;

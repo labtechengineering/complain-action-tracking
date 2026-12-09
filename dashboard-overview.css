@@ -10,7 +10,7 @@ html[data-dashboard-view="notifications"] #dashboardOverview {
 }
 
 .dashboard-compact #dashboardOverview .cards {
- grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.35fr);
+ grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.35fr);
  margin: 0 !important;
 }
 
@@ -189,7 +189,7 @@ html body.dashboard-compact .main.qa-dashboard-image > header { margin: 0; }
 html body.dashboard-compact .main.qa-dashboard-image header h1 { font-size: 28px; }
 .qa-dashboard-image-time { font-size: 15px; color: #365570; white-space: nowrap; }
 html body.dashboard-compact .main.qa-dashboard-image .cards {
- grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.35fr);
+ grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.35fr);
  margin: 0 !important;
 }
 html body.dashboard-compact .main.qa-dashboard-image .charts > .panel { background: #f9fbfd !important; }
@@ -270,3 +270,6 @@ html body.dashboard-compact .main.qa-dashboard-image .axis { font-size: 14px; }
   height: 100%; width: 100%;
  }
 }
+
+/* Phase 4: six KPI cards; retain mobile two-column layout. */
+#dashboardOverview{grid-template-rows:auto auto minmax(0,1fr) auto}.phase4-count-note{margin:0;font-size:12px;line-height:1.4}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"]{border-color:#86c99a}.dashboard-compact #dashboardOverview .stat[data-status="CHECKED"] strong{color:#166534}
