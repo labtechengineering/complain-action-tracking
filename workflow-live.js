@@ -58,15 +58,16 @@ async function forward(a,panel){
  const issue=issues.find(i=>String(i.issue_id)===String(activeId));
  if(!issue){context.note('ไม่พบข้อปัญหาที่มีสิทธิ์ส่งต่อ',true);return;}
  const dialog=document.createElement('dialog');dialog.className='live-forward-dialog';
- dialog.innerHTML='<form><h3>ไม่เกี่ยวข้องกับแผนกฉัน</h3><fieldset><legend>ส่งให้แผนก</legend><div class="live-forward-targets"></div></fieldset><p class="muted">หากไม่ทราบแผนกปลายทาง ไม่ต้องเลือก</p><label>เหตุผล<textarea name="note" maxlength="2000" rows="3" required></textarea></label><p class="live-forward-error" role="alert"></p><div class="live-dialog-actions"><button type="button" class="secondary live-dialog-cancel">ยกเลิก</button><button type="submit" disabled>ส่งกลับผู้แจ้ง</button></div></form>';
- document.body.append(dialog);const form=dialog.querySelector('form'),error=dialog.querySelector('.live-forward-error'),submit=form.querySelector('[type=submit]');
+ dialog.innerHTML='<form novalidate><h3>ไม่เกี่ยวข้องกับแผนกฉัน</h3><fieldset><legend>ส่งให้แผนก</legend><div class="live-forward-targets"></div></fieldset><p class="muted">หากไม่ทราบแผนกปลายทาง ไม่ต้องเลือก</p><label>เหตุผล<textarea name="note" maxlength="2000" rows="3" required></textarea></label><p class="live-forward-error" role="alert"></p><div class="live-dialog-actions"><button type="button" class="secondary live-dialog-cancel">ยกเลิก</button><button type="submit" disabled>ส่งกลับผู้แจ้ง</button></div></form>';
+ document.body.append(dialog);const form=dialog.querySelector('form'),error=dialog.querySelector('.live-forward-error'),submit=form.querySelector('[type=submit]'),reason=form.elements.note;
  let rows=[],ready=false,busy=false;
  const targets=()=>[...form.querySelectorAll('[name=department]:checked')].map(x=>x.value);
- const update=()=>{const has=targets().length>0;submit.textContent=has?'ยืนยันส่งต่อ':'ส่งกลับผู้แจ้ง';submit.disabled=busy||!ready||!form.elements.note.value.trim();};
+ const update=()=>{const has=targets().length>0;submit.textContent=has?'ยืนยันส่งต่อ':'ส่งกลับผู้แจ้ง';submit.disabled=busy||!ready;};
  const renderTargets=()=>{const share=false,previous=targets();const assigned=context.detail.assignments.filter(x=>(x.issues||[]).some(i=>String(i.issue_id)===String(issue.issue_id)));dialog.querySelector('.live-forward-targets').innerHTML=rows.filter(r=>r.enabled!==false&&(r.department_code||r.code)!==a.department_code&&!assigned.some(x=>x.department_code===(r.department_code||r.code)&&(share||x.self_response||!['OPEN','IN_PROGRESS'].includes(x.status)||x.approval_requested_at||x.unrelated_requested_at))).map(r=>{const d=r.department_code||r.code;return '<label class="live-forward-choice"><input type="checkbox" name="department" value="'+esc(d)+'" '+(previous.includes(d)?'checked':'')+'> '+esc(d)+'</label>';}).join('');update();};
  const close=()=>{dialog.close();dialog.remove();};dialog.querySelector('.live-dialog-cancel').onclick=()=>{if(!busy)close();};dialog.oncancel=e=>{if(busy)e.preventDefault();else dialog.remove();};
- form.oninput=update;
- form.onsubmit=async event=>{event.preventDefault();if(submit.disabled)return;const mode='transfer',depts=targets(),note=form.elements.note.value.trim();if(!note)return;
+ const clearReasonError=()=>{reason.removeAttribute('aria-invalid');if(error.dataset.reasonError==='1'){error.textContent='';delete error.dataset.reasonError;}};
+ form.oninput=()=>{if(reason.value.trim()&&reason.getAttribute('aria-invalid')==='true')clearReasonError();update();};
+ form.onsubmit=async event=>{event.preventDefault();if(submit.disabled)return;const mode='transfer',depts=targets(),note=reason.value.trim();if(!note){reason.setAttribute('aria-invalid','true');error.dataset.reasonError='1';error.textContent='กรุณาระบุเหตุผล';reason.focus();return;}clearReasonError();error.textContent='';
   busy=true;submit.disabled=true;try{
    if(context.prepareForward&&!await context.prepareForward(a,issue.issue_id))throw Error('กรุณาบันทึกคำตอบและไฟล์แนบของคุณก่อนส่งต่อ');
    const result=await context.rpc('qa_role_unrelated_v1',{p_assignment_id:a.assignment_id,p_issue_id:issue.issue_id,p_departments:depts,p_expected_version:a.version,p_note:note});
