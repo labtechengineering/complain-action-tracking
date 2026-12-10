@@ -42,3 +42,12 @@
 
 /* Phase 4: read-only forwarding context, separate from receiver's editor. */
 #captureArea .phase4-incoming{margin:0 0 14px;padding:12px 14px;border:1px solid #b7cddd;border-radius:10px;background:var(--surface,#fff);min-width:0;overflow-wrap:anywhere}#captureArea .phase4-incoming h3{font-size:16px;margin:0 0 8px}#captureArea .phase4-incoming-entry{margin:8px 0;border-top:1px solid #d6e1e9;padding:8px 0}#captureArea .phase4-incoming summary{cursor:pointer;font-weight:600}#captureArea .phase4-incoming p{margin:6px 0;white-space:pre-wrap;line-height:1.55}#captureArea .phase4-author{font-size:14px;font-weight:500;margin:8px 0}#captureArea .phase4-author[hidden]{display:none!important}.phase4-route-help{padding:10px 12px;border:1px solid #c9d8e8;border-radius:8px;line-height:1.5}.live-forward-dialog button:disabled{opacity:.55;cursor:not-allowed}.live-forward-dialog .live-forward-choice{align-items:flex-start;line-height:1.5}.live-forward-dialog .live-forward-choice input{margin-top:3px!important}
+
+/* Role-based send controls; no changes to existing dashboard styles. */
+#captureArea .role-send-forward{margin:12px 0;padding:10px 0;min-width:0;border-top:1px solid #e2e8f0}
+#captureArea .role-send-fields[hidden]{display:none!important}
+#captureArea .role-send-fields textarea{display:block;width:100%;box-sizing:border-box;max-width:100%;margin-top:6px}
+#captureArea .role-send-green:not(:disabled){background:#15803d!important;background-image:none!important;color:#fff!important;border-color:#15803d!important}
+#captureArea .role-send-green:not(:disabled):hover{background:#166534!important}
+/* Override the old blue guide rule, including while the current action is highlighted. */
+html body #captureArea .department-panel:has(.next-step-hint) button.role-send-green:is([data-response-action="HEAD_SEND"],[data-response-action="APPROVE"]):not(:disabled),html body #captureArea button.role-send-green.next-step-primary:not(:disabled),html body #captureArea button.role-send-green:not(:disabled){background:#15803d!important;background-image:none!important;border:1px solid #15803d!important;color:#fff!important}

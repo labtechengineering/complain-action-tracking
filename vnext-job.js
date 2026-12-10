@@ -342,6 +342,11 @@ function captureDetailFocus(){
   sourceOpen:[...document.querySelectorAll('.issue-department-group')].filter(g=>g._sourceDisclosure?.open).map(g=>g.dataset.assignment),
   historyOpen:[...document.querySelectorAll('[data-round-key][open]')].map(n=>n.dataset.roundKey)};
 }
+function jobSendRights(a,options={}){
+ const q=QAWorkflow.permissions(QA.profile,detail,a,options);
+ if(!a.self_response&&q.system&&q.canEdit){q.canHeadSend=true;q.canRequestApproval=false;}
+ return q;
+}
 function nextDetailStep(a,issue){
  if(!a||a._catalogRead||detail._catalogOnly||(issue&&a._actionIssueIds&&!a._actionIssueIds.includes(String(issue.issue_id))))return null;
  const q=QAWorkflow.permissions(QA.profile,detail,a,{legacyLocked:a._legacyLocked===true});
@@ -626,7 +631,7 @@ async function render(requestedFocus={}){
  }
  // Keep each response beside its own assignment issues; never guess a per-issue mapping.
  for(const a of authorizedAssignments.filter(a=>a.issues?.length)){
- const rights=QAWorkflow.permissions(QA.profile,detail,a,{hasResponseFiles:media.some(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id)});
+ const rights=jobSendRights(a,{hasResponseFiles:media.some(m=>m.scope==='ASSIGNMENT'&&m.assignment_id===a.assignment_id)});
  const mine=rights.own||rights.system;
  const isRequester=detail.is_requester||QA.profile?.role==='system_admin';
  // Department heads of the reporting department are the only intended final reviewers.
@@ -680,7 +685,7 @@ async function render(requestedFocus={}){
  ${a.self_response?(a.requester_review_reason?'<p class="qa-self-response-reason"><b>เหตุผลที่ส่งกลับ:</b> '+esc(a.requester_review_reason)+'</p>':''):''}`) : ''}${!showResponse?'<p class="operation-waiting">รอการรับเรื่อง/ดำเนินงาน</p><div class="no-print actions"></div>':''}`;
  if(a.unrelated_requested_at){const note=document.createElement('p');note.className='shared-response-note';note.textContent=(a.status==='CANCELLED'?'ไม่เกี่ยวข้อง: ':'รอพิจารณาฝ่ายรับเรื่อง: ')+(a.unrelated_reason||'แจ้งว่าไม่เกี่ยวข้อง');el.prepend(note);}
  const actions=el.querySelector('.actions');
- function btn(text,action,color='secondary'){const b=document.createElement('button');b.type='button';b.textContent=text;b.className=color;b.dataset.responseAction=action;b.onclick=()=>act(a,action,el);actions.append(b);}
+ function btn(text,action,color='secondary'){const b=document.createElement('button');b.type='button';b.textContent=text;b.className=color+(['HEAD_SEND','APPROVE'].includes(action)?' role-send-green':'');b.dataset.responseAction=action;b.onclick=()=>act(a,action,el);actions.append(b);}
  if(a.self_response){
   const issueId=a.issues[0].issue_id;
   const selfButton=(text,action,values)=>{
@@ -707,10 +712,10 @@ async function render(requestedFocus={}){
  if(canEditCurrent){
   btn('บันทึกคำตอบ','SAVE_DRAFT');
   if(rights.canHeadSend)btn('ส่งงาน','HEAD_SEND');
-  if(rights.canRequestApproval)btn('ส่งงานให้หัวหน้า','REQUEST_APPROVAL');
+  if(rights.canRequestApproval)btn('ส่งงานให้หัวหน้าตรวจ','REQUEST_APPROVAL');
  }
  if(rights.canReopenResponse)btn('แก้ไขคำตอบ','REOPEN_RESPONSE');
- if(rights.canApprove){btn('อนุมัติและส่งงาน','APPROVE');btn('ส่งกลับให้แก้ไข','RETURN','danger');}
+ if(rights.canApprove){btn('ส่งงาน','APPROVE');btn('ส่งกลับให้แก้ไข','RETURN','danger');}
  if(isFinalReviewer){btn('ผ่าน','REQUESTER_PASS');btn('ไม่ผ่าน','REQUESTER_FAIL','danger');}
  // Direct forwarding replaces new unrelated-return requests. Existing pending cases remain resolvable.
  if(rights.canResolveUnrelated){
@@ -1377,8 +1382,10 @@ async function act(a,action,el){
  if(!await QAWork.flushAll()){setNote('ยังมีคอมเมนต์ที่บันทึกไม่สำเร็จ',true);return;}
  if(pendingAssignmentActions.has(a.assignment_id)||el.dataset.issueId!==issueId)return;
  if(activePickers.some(p=>p.isPreparing())){setNote(QAMediaPicker.preparingMessage);return;}
- if(!QAWorkflow.allowed(action,QA.profile,detail,a,{legacyLocked:a._legacyLocked===true})){setNote('บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้ในสถานะปัจจุบัน',true);return;}
+ if(!(action==='HEAD_SEND'?jobSendRights(a,{legacyLocked:a._legacyLocked===true}).canHeadSend:QAWorkflow.allowed(action,QA.profile,detail,a,{legacyLocked:a._legacyLocked===true}))){setNote('บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้ในสถานะปัจจุบัน',true);return;}
  let data={};
+ let forwardPlan={departments:[],note:''};
+ if(['HEAD_SEND','APPROVE'].includes(action)){try{forwardPlan=QAWork.readSendForward(el,issueId);}catch(e){setNote(e.message,true);return;}}
  if(action==='UNRELATED_REQUEST'){const reason=prompt('แจ้งไม่เกี่ยวข้องกับแผนก '+a.department_code+' ก่อนรับงาน\nครอบคลุมปัญหา '+a.issues.map(i=>i.issue_number).join(', ')+' ที่แผนกนี้ได้รับ\nระบุเหตุผลเพื่อส่งให้หัวหน้าฝ่ายผู้แจ้งพิจารณา');if(!reason?.trim())return;data={reason:reason.trim()};}
  if(action==='UNRELATED_CONFIRM'&&!confirm('ยืนยันว่าแผนก '+a.department_code+' ไม่เกี่ยวข้องกับปัญหา '+a.issues.map(i=>i.issue_number).join(', ')+' ทั้งหมดที่แผนกนี้ได้รับ?\nจะยกเลิกเฉพาะการมอบหมายให้แผนกนี้ แผนกอื่นคงเดิม'))return;
  if(['REQUESTER_PASS','REQUESTER_FAIL'].includes(action)){const note=el.querySelector('.live-final-review-comment')?.value.trim()||'';if(action==='REQUESTER_FAIL'&&!note){setNote('กรุณาระบุความคิดเห็นก่อนตรวจรับไม่ผ่าน',true);return;}data={reason:note};}
@@ -1405,6 +1412,10 @@ async function act(a,action,el){
   responseQueues.delete(queueKey);
  }
  if(['REQUESTER_PASS','REQUESTER_FAIL'].includes(action))await rpc('qa_workflow_review_v1',{p_assignment_id:a.assignment_id,p_action:action,p_expected_version:expected,p_comment:data.reason||''});
+ else if(['HEAD_SEND','APPROVE'].includes(action)){
+  const result=await rpc('qa_role_send_v1',{p_assignment_id:a.assignment_id,p_issue_id:issueId||a.issues?.[0]?.issue_id,p_expected_version:expected,p_action:action,p_departments:forwardPlan.departments,p_note:forwardPlan.note});
+  if(result?.event_id){queueRequestEvents([result]);try{await sendRequestLines();}catch(error){console.warn('Forward notification pending',error);}}
+ }
  else if(action!=='SAVE_DRAFT')await rpc('qa_vnext_assignment_action',{p_assignment_id:a.assignment_id,p_action:action,p_expected_version:expected,p_data:data});
  if(action==='REOPEN_RESPONSE')editingResponses.add(editorKey);
  else if(action==='SAVE_DRAFT')editingResponses.delete(editorKey);
@@ -1412,7 +1423,7 @@ async function act(a,action,el){
   for(const key of editingResponses)if(key.startsWith(String(a.assignment_id)+':'))editingResponses.delete(key);
  }
  if(await returnHome(action))return;
- if(!returnWarning)setNote(action==='REOPEN_RESPONSE'?'เปิดแก้ไขแล้ว — แก้ข้อมูลและส่งตรวจใหม่':action==='SAVE_DRAFT'?(QAWorkflow.permissions(QA.profile,detail,a).canHeadSend?'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งงาน':'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งหัวหน้าตรวจสอบ'):['REQUEST_APPROVAL','HEAD_SEND'].includes(action)?'ส่งงานสำเร็จ':'บันทึกสำเร็จ');await render({issueId,assignmentId:a.assignment_id,action});
+ if(!returnWarning)setNote(action==='REOPEN_RESPONSE'?'เปิดแก้ไขแล้ว — แก้ข้อมูลและส่งตรวจใหม่':action==='SAVE_DRAFT'?(jobSendRights(a).canHeadSend?'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งงาน':'บันทึกแบบร่างแล้ว — ยังไม่ได้ส่งหัวหน้าตรวจสอบ'):['REQUEST_APPROVAL','HEAD_SEND'].includes(action)?'ส่งงานสำเร็จ':'บันทึกสำเร็จ');await render({issueId,assignmentId:a.assignment_id,action});
  }catch(e){
   if(String(e.message||e).includes('VERSION_CONFLICT')){setNote('ข้อมูลใบงานถูกอัปเดตระหว่างเปิดหน้านี้ ยังไม่ได้ส่งงาน ข้อความที่กรอกยังอยู่ กรุณาคัดลอกไว้ก่อนเปิดข้อมูลล่าสุดแล้วส่งใหม่',true);}
   else if(String(e.message||e).includes('LAST_RECEIVER_ASSIGN_REPLACEMENT'))setNote('กรุณาเลือกแผนกใหม่ก่อนยืนยันไม่เกี่ยวข้องของแผนกสุดท้าย',true);
