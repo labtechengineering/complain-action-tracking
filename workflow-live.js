@@ -1,7 +1,7 @@
 /* Persisted workflow additions. Supabase RPCs enforce permissions; no demo data or AI. */
 (()=>{'use strict';const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let context=null,data={issues:{},assignments:{}},bindings=[],poll=null,channel=null,refreshing=false;const drafts=new Map();
 const keyOf=t=>[t.p_assignment_id||'',t.p_issue_id||'',t.p_field].join(':');
-function message(e){const s=e?.message||String(e);if(s.includes('LEGACY_SHARED_HAS_HISTORY'))return 'งานเก่านี้มีข้อมูลหรือประวัติร่วมหลายข้อ จึงยังแยกอัตโนมัติไม่ได้ กรุณาติดต่อผู้ดูแล';if(s.includes('LEGACY_SHARED_ASSIGNMENT'))return 'งานเดิมใช้ร่วมหลายข้อ กรุณาติดต่อผู้ดูแลก่อนดำเนินการ';if(s.includes('LAST_RECEIVER_ASSIGN_REPLACEMENT'))return 'กรุณาจัดแผนกผู้รับผิดชอบใหม่ก่อนยกเลิกแผนกสุดท้าย';if(s.includes('DEPARTMENT_ALREADY_ASSIGNED'))return 'แผนกนี้อยู่ในปัญหานี้แล้ว กรุณาเลือกแผนกอื่น';if(s.includes('RESPONSIBLE_OR_HEAD_REQUIRED'))return 'เฉพาะผู้รับผิดชอบหรือหัวหน้าแผนกที่ส่งต่อได้';return s.includes('NOTE_CONFLICT')?'มีผู้แก้คอมเมนต์ช่องนี้แล้ว โปรดคัดลอกข้อความของคุณไว้ก่อนเปิดหน้าใหม่':s.includes('TARGET_REVIEW_FINISH_OR_REOPEN')?'แผนกปลายทางนี้กำลังรอตรวจรับหรือปิดงานแล้ว ต้องเปิดงานแผนกนั้นกลับก่อน จึงเพิ่มปัญหาให้ได้':s.includes('REOPEN_BEFORE_FORWARD')?'เปิดแก้ไขคำตอบก่อนส่งต่อแผนก':s.includes('VERSION_CONFLICT')?'ข้อมูลเปลี่ยนแล้ว กรุณาเปิดใบงานใหม่ก่อนทำรายการ':s;}
+function message(e){const s=e?.message||String(e);if(s.includes('ALREADY_CERTIFIED'))return 'งานนี้รับรองแล้ว ไม่สามารถส่งต่อเพิ่มเติมได้';if(s.includes('ADDITIONAL_FORWARD_NOT_ALLOWED'))return 'สถานะงานเปลี่ยนแล้ว กรุณาเปิดใบงานใหม่';if(s.includes('LEGACY_SHARED_HAS_HISTORY'))return 'งานเก่านี้มีข้อมูลหรือประวัติร่วมหลายข้อ จึงยังแยกอัตโนมัติไม่ได้ กรุณาติดต่อผู้ดูแล';if(s.includes('LEGACY_SHARED_ASSIGNMENT'))return 'งานเดิมใช้ร่วมหลายข้อ กรุณาติดต่อผู้ดูแลก่อนดำเนินการ';if(s.includes('LAST_RECEIVER_ASSIGN_REPLACEMENT'))return 'กรุณาจัดแผนกผู้รับผิดชอบใหม่ก่อนยกเลิกแผนกสุดท้าย';if(s.includes('DEPARTMENT_ALREADY_ASSIGNED'))return 'แผนกนี้อยู่ในปัญหานี้แล้ว กรุณาเลือกแผนกอื่น';if(s.includes('RESPONSIBLE_OR_HEAD_REQUIRED'))return 'เฉพาะผู้รับผิดชอบหรือหัวหน้าแผนกที่ส่งต่อได้';return s.includes('NOTE_CONFLICT')?'มีผู้แก้คอมเมนต์ช่องนี้แล้ว โปรดคัดลอกข้อความของคุณไว้ก่อนเปิดหน้าใหม่':s.includes('TARGET_REVIEW_FINISH_OR_REOPEN')?'แผนกปลายทางนี้กำลังรอตรวจรับหรือปิดงานแล้ว ต้องเปิดงานแผนกนั้นกลับก่อน จึงเพิ่มปัญหาให้ได้':s.includes('REOPEN_BEFORE_FORWARD')?'เปิดแก้ไขคำตอบก่อนส่งต่อแผนก':s.includes('VERSION_CONFLICT')?'ข้อมูลเปลี่ยนแล้ว กรุณาเปิดใบงานใหม่ก่อนทำรายการ':s;}
 const value=t=>t.p_field==='problem'?String(data.issues?.[t.p_issue_id]||''):t.p_field==='qa_note'?String(data.assignments?.[t.p_assignment_id]?.qa_note||''):String(data.assignments?.[t.p_assignment_id]?.comments?.[t.p_field]||'');
 function setValue(t,v){if(t.p_field==='problem'){data.issues||={};data.issues[t.p_issue_id]=v;}else{data.assignments||={};const a=data.assignments[t.p_assignment_id]||={};if(t.p_field==='qa_note')a.qa_note=v;else{a.comments||={};a.comments[t.p_field]=v;}}}
 function api(args){return context.rpc('qa_workflow_notes_v1',{p_job_id:context.detail.job_id||context.jobId,...args});}
@@ -38,6 +38,7 @@ function mount(ctx){context=ctx;data=ctx.notes;bindings=[];
     (panel.querySelector('.department-action-bar')||panel).append(button);
    }
    if(panel.querySelector('[data-response-action="HEAD_SEND"],[data-response-action="APPROVE"]')&&(a.issues||[]).length===1){mountSendForward(a,panel);}
+   if(canForwardMore(a,ctx.detail)){const b=document.createElement('button');b.type='button';b.className='secondary role-forward-more-button no-print';b.textContent='ส่งต่อแผนกเพิ่มเติม';b.onclick=()=>void forwardMore(a,panel);let bar=panel.querySelector('.department-action-bar');if(!bar){bar=document.createElement('div');bar.className='role-forward-more-actions no-print';panel.append(bar);}bar.append(b);}
   }
  }
  for(const fold of ctx.root.querySelectorAll('.issue-disclosure')){const issue=(ctx.detail.assignments||[]).flatMap(a=>a.issues||[]).find(i=>String(i.issue_id)===fold.dataset.issueId);if(!issue)continue;fold.querySelector('.issue-disclosure-body').prepend(source(issue));}
@@ -82,13 +83,15 @@ async function forward(a,panel){
 function mountSendForward(a,panel){
  const issue=a.issues[0],host=document.createElement('div');host.className='role-send-forward no-print';host.dataset.issueId=String(issue.issue_id);
  host.innerHTML='<label class="live-forward-choice"><input type="checkbox" class="role-send-toggle"> ส่งต่อแผนกอื่นด้วย</label><div class="role-send-fields" hidden><div class="live-forward-targets"></div><label>ข้อความถึงแผนกที่รับงานต่อ<textarea class="role-send-note" rows="3" maxlength="2000"></textarea></label><p class="live-forward-error" role="alert"></p></div>';
+ const sendButtons=[...panel.querySelectorAll('[data-response-action="HEAD_SEND"],[data-response-action="APPROVE"]')];
  const toggle=host.querySelector('.role-send-toggle'),fields=host.querySelector('.role-send-fields'),target=host.querySelector('.live-forward-targets'),error=host.querySelector('.live-forward-error');
- let loading=false,ready=false;toggle.onchange=async()=>{fields.hidden=!toggle.checked;if(!toggle.checked||loading||ready)return;loading=true;host.dataset.ready='0';try{
+ let loading=false,ready=false;toggle.onchange=async()=>{fields.hidden=!toggle.checked;host.classList.toggle('is-forwarding',toggle.checked);for(const b of sendButtons)b.textContent=toggle.checked?'ส่งงานและส่งต่อ':'ส่งงาน';if(!toggle.checked||loading||ready)return;loading=true;host.dataset.ready='0';try{
   const rows=await context.rpc('qa_workflow_receivers_v1',{});const used=new Set(context.detail.assignments.filter(x=>(x.issues||[]).some(i=>String(i.issue_id)===String(issue.issue_id))).map(x=>x.department_code));used.add(a.department_code);
   const codes=[...new Set((rows||[]).filter(r=>r.enabled!==false).map(r=>r.department_code||r.code).filter(d=>d&&!used.has(d)))];
   target.innerHTML=codes.map(d=>'<label class="live-forward-choice"><input type="checkbox" class="role-send-dept" value="'+esc(d)+'"> '+esc(d)+'</label>').join('');
   ready=true;host.dataset.ready='1';error.textContent=codes.length?'':'ไม่มีแผนกปลายทางที่เลือกได้';
  }catch(e){error.textContent=message(e);}finally{loading=false;}};
+ host.addEventListener('input',()=>{const input=host.querySelector('.role-send-note');if(input.value.trim())input.removeAttribute('aria-invalid');if(host.dataset.ready==='1')error.textContent='';});
  const bar=panel.querySelector('.department-action-bar');if(bar)bar.before(host);else panel.append(host);
 }
 function readSendForward(panel,issueId){
@@ -96,9 +99,40 @@ function readSendForward(panel,issueId){
  if(host.dataset.issueId!==String(issueId))throw Error('กรุณาเปิดข้อปัญหาที่ต้องการส่งงานใหม่');
  if(host.dataset.ready!=='1')throw Error('ยังโหลดรายชื่อแผนกไม่สำเร็จ');
  const departments=[...host.querySelectorAll('.role-send-dept:checked')].map(x=>x.value),note=host.querySelector('.role-send-note').value.trim();
- if(!departments.length)throw Error('กรุณาเลือกแผนกปลายทาง');if(!note)throw Error('กรุณาระบุข้อความถึงแผนกที่รับงานต่อ');
+ if(!departments.length){host.querySelector('.live-forward-error').textContent='กรุณาเลือกแผนกปลายทาง';host.querySelector('.role-send-dept')?.focus();throw Error('กรุณาเลือกแผนกปลายทาง');}if(!note){const input=host.querySelector('.role-send-note');input.setAttribute('aria-invalid','true');input.focus();host.querySelector('.live-forward-error').textContent='กรุณาระบุข้อความถึงแผนกที่รับงานต่อ';throw Error('กรุณาระบุข้อความถึงแผนกที่รับงานต่อ');}
  return {departments,note};
 }
+
+function canForwardMore(a,detail){
+ const p=QA.profile||{},issue=a.issues?.[0];
+ return !!issue&&a.issues.length===1&&!detail._catalogOnly&&!a._catalogRead&&!a.self_response&&!a.unrelated_requested_at&&!!a.responsible_user&&['WAITING_REVIEW','CLOSED'].includes(a.status)&&Array.isArray(detail._executive?.certifications)&&!detail._executive.certifications.some(c=>String(c.assignment_id)===String(a.assignment_id)&&String(c.issue_id)===String(issue.issue_id))&&(!a._actionIssueIds||a._actionIssueIds.includes(String(issue.issue_id)))&&(p.role==='system_admin'||(p.role==='department_admin'&&p.department===a.department_code));
+}
+async function forwardMore(a,panel){
+ const ctx=context,issue=a.issues[0];if(!canForwardMore(a,ctx.detail)||document.querySelector('.live-forward-dialog'))return;
+ const dialog=document.createElement('dialog');dialog.className='live-forward-dialog role-more-dialog';
+ dialog.innerHTML='<form novalidate><h3>ส่งต่อแผนกเพิ่มเติม</h3><p class="muted role-more-scope"></p><fieldset><legend>เลือกแผนกปลายทาง</legend><div class="live-forward-targets"></div></fieldset><label>ข้อความถึงแผนกที่รับงานต่อ<textarea name="note" rows="3" maxlength="2000" required></textarea></label><p class="live-forward-error" role="alert"></p><div class="live-dialog-actions"><button type="button" class="secondary live-dialog-cancel">ยกเลิก</button><button type="submit" disabled>ยืนยันส่งต่อ</button></div></form>';
+ dialog.querySelector('.role-more-scope').textContent=(ctx.detail.car_code||ctx.jobId)+' · ข้อ '+issue.issue_number+' · '+a.department_code;
+ const form=dialog.querySelector('form'),target=form.querySelector('.live-forward-targets'),note=form.elements.note,error=form.querySelector('.live-forward-error'),submit=form.querySelector('[type=submit]');let busy=false,ready=false;
+ const close=()=>{dialog.close();dialog.remove();};
+ form.querySelector('.live-dialog-cancel').onclick=()=>{if(!busy)close();};dialog.oncancel=e=>{e.preventDefault();if(!busy)close();};
+ form.oninput=()=>{if(note.value.trim())note.removeAttribute('aria-invalid');if(form.querySelector('[name=department]:checked')&&note.value.trim())error.textContent='';};
+ form.onsubmit=async e=>{e.preventDefault();if(busy||!ready)return;const departments=[...form.querySelectorAll('[name=department]:checked')].map(n=>n.value),text=note.value.trim();
+  if(!departments.length){error.textContent='กรุณาเลือกแผนกปลายทาง';target.querySelector('input')?.focus();return;}
+  if(!text){error.textContent='กรุณาระบุข้อความส่งต่อ';note.setAttribute('aria-invalid','true');note.focus();return;}
+  busy=true;submit.disabled=true;error.textContent='';let result;
+  try{if(ctx!==context||!canForwardMore(a,ctx.detail))throw Error('กรุณาเปิดข้อมูลล่าสุดก่อนส่งต่อ');if(!await flushAll())throw Error('ยังมีคอมเมนต์ที่บันทึกไม่สำเร็จ');if(ctx.prepareForward&&!await ctx.prepareForward(a,issue.issue_id))throw Error('กรุณาบันทึกคำตอบและไฟล์แนบก่อนส่งต่อ');
+   result=await ctx.rpc('qa_role_forward_more_v1',{p_assignment_id:a.assignment_id,p_issue_id:issue.issue_id,p_expected_version:a.version,p_departments:departments,p_note:text});
+  }catch(e){error.textContent=message(e);busy=false;submit.disabled=false;return;}
+  close();if(result?.event_id){try{ctx.queueEvents([result]);await ctx.sendEvents();}catch(e){console.warn('Forward notification pending',e);}}
+  try{await ctx.render({issueId:issue.issue_id,assignmentId:a.assignment_id});ctx.note('ส่งต่อแผนกเรียบร้อยแล้ว');}catch(e){ctx.note('ส่งต่อแล้ว กรุณาเปิดใบงานใหม่',true);}
+ };
+ document.body.append(dialog);dialog.showModal();
+ try{const rows=await ctx.rpc('qa_workflow_receivers_v1',{});if(!dialog.isConnected)return;const used=new Set(ctx.detail.assignments.filter(x=>(x.issues||[]).some(i=>String(i.issue_id)===String(issue.issue_id))).map(x=>x.department_code));used.add(a.department_code);
+ const codes=[...new Set((rows||[]).filter(r=>r.enabled!==false).map(r=>r.department_code||r.code).filter(d=>d&&!used.has(d)))];
+ target.innerHTML=codes.map(d=>'<label class="live-forward-choice"><input type="checkbox" name="department" value="'+esc(d)+'"> '+esc(d)+'</label>').join('');ready=codes.length>0;submit.disabled=!ready;if(!ready)error.textContent='ไม่มีแผนกปลายทางที่เลือกได้';
+ }catch(e){error.textContent=message(e);}
+}
+
 async function savedFiles(host,id,media,getUrl){
  if(!getUrl)return;
  const files=media.filter(f=>f.scope==='ASSIGNMENT'&&String(f.assignment_id)===String(id));

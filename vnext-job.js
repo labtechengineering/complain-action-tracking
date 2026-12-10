@@ -1385,13 +1385,13 @@ async function act(a,action,el){
  if(!(action==='HEAD_SEND'?jobSendRights(a,{legacyLocked:a._legacyLocked===true}).canHeadSend:QAWorkflow.allowed(action,QA.profile,detail,a,{legacyLocked:a._legacyLocked===true}))){setNote('บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้ในสถานะปัจจุบัน',true);return;}
  let data={};
  let forwardPlan={departments:[],note:''};
- if(['HEAD_SEND','APPROVE'].includes(action)){try{forwardPlan=QAWork.readSendForward(el,issueId);}catch(e){setNote(e.message,true);return;}}
+ if(['HEAD_SEND','APPROVE'].includes(action)){try{forwardPlan=QAWork.readSendForward(el,issueId);}catch(e){setNote(e.message,true);return;}if(pendingAssignmentActions.has(a.assignment_id)||el.dataset.issueId!==issueId||!el.isConnected)return;}
  if(action==='UNRELATED_REQUEST'){const reason=prompt('แจ้งไม่เกี่ยวข้องกับแผนก '+a.department_code+' ก่อนรับงาน\nครอบคลุมปัญหา '+a.issues.map(i=>i.issue_number).join(', ')+' ที่แผนกนี้ได้รับ\nระบุเหตุผลเพื่อส่งให้หัวหน้าฝ่ายผู้แจ้งพิจารณา');if(!reason?.trim())return;data={reason:reason.trim()};}
  if(action==='UNRELATED_CONFIRM'&&!confirm('ยืนยันว่าแผนก '+a.department_code+' ไม่เกี่ยวข้องกับปัญหา '+a.issues.map(i=>i.issue_number).join(', ')+' ทั้งหมดที่แผนกนี้ได้รับ?\nจะยกเลิกเฉพาะการมอบหมายให้แผนกนี้ แผนกอื่นคงเดิม'))return;
  if(['REQUESTER_PASS','REQUESTER_FAIL'].includes(action)){const note=el.querySelector('.live-final-review-comment')?.value.trim()||'';if(action==='REQUESTER_FAIL'&&!note){setNote('กรุณาระบุความคิดเห็นก่อนตรวจรับไม่ผ่าน',true);return;}data={reason:note};}
  if(action==='RETURN'){const reason=prompt(action==='RETURN'?'ระบุเหตุผลที่ไม่อนุมัติ':'ระบุเหตุผลที่ไม่ผ่าน');if(!reason?.trim())return;data={reason:reason.trim()};}
 
- if(['APPROVE','REQUESTER_PASS','UNRELATED_REJECT'].includes(action)&&!confirm('ยืนยันการดำเนินการ?'))return;
+ if(['REQUESTER_PASS','UNRELATED_REJECT'].includes(action)&&!confirm('ยืนยันการดำเนินการ?'))return;
  const actionBar=document.querySelector('.department-action-bar[data-assignment="'+CSS.escape(String(a.assignment_id))+'"]');
  const buttons=[...(actionBar?.querySelectorAll('button')||[])];
  pendingAssignmentActions.add(a.assignment_id);el.inert=true;
@@ -1453,7 +1453,7 @@ function mountExecutiveControls(group,assignment,issue,related){
   button.onclick=()=>void openExecutiveAction(assignment,issue,related,action);
   actions.append(button);
  };
- add('ส่งต่อแผนก','FORWARD','secondary');
+ // Additional forwarding is now mounted once in the department action area.
  add('ส่งกลับ','RETURN','secondary');
  const certified=executiveCertificate(assignment,issue);
  if(certified){

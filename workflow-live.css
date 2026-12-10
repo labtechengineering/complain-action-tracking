@@ -56,3 +56,16 @@ html body #captureArea .department-panel:has(.next-step-hint) button.role-send-g
 html body #captureArea button[data-response-action="ACCEPT"]:not(:disabled){background:#2563eb!important;background-image:none!important;border:1px solid #2563eb!important;color:#fff!important;font-weight:700!important;box-shadow:none!important}
 html body #captureArea button.live-forward-button:not(:disabled){background:transparent!important;background-image:none!important;border:1px solid #cbd5e1!important;color:inherit!important;box-shadow:none!important}
 .live-forward-dialog textarea[name="note"][aria-invalid="true"]{border:2px solid #dc2626!important;outline:2px solid #dc2626!important;outline-offset:1px;box-shadow:none!important}
+
+/* Additional forwarding: visible choice, same primary send action. */
+#captureArea .role-send-forward{margin:16px 0 12px;padding:0 14px 12px;border:2px solid #b6cbe3;border-radius:12px;background:#edf4fc;color:#183d60;box-sizing:border-box;min-width:0}
+#captureArea .role-send-forward.is-forwarding{border-color:#2563eb;background:#e8f0fc}
+#captureArea .role-send-forward>.live-forward-choice{min-height:48px;margin:0;padding:6px 0;gap:12px;font-size:16px;font-weight:700;cursor:pointer;color:#183d60}
+#captureArea .role-send-toggle{width:23px!important;min-width:23px!important;inline-size:23px!important;height:23px!important;flex:0 0 23px;accent-color:#2563eb}
+#captureArea .role-send-fields{border-top:1px solid #b6cbe3;padding-top:8px}
+#captureArea .role-send-note[aria-invalid="true"],.role-more-dialog textarea[aria-invalid="true"]{border:2px solid #dc2626!important;outline:2px solid #dc2626!important;outline-offset:1px}
+#captureArea .role-forward-more-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:12px 0}
+#captureArea button.role-forward-more-button{background:#edf4fc!important;background-image:none!important;color:#183d60!important;border:1px solid #9ab6d4!important;font-weight:600;max-width:100%;white-space:normal}
+@media print{.role-send-forward,.role-forward-more-actions,.role-forward-more-button{display:none!important}}
+
+@media(max-width:480px){.role-more-dialog .live-dialog-actions{flex-wrap:wrap}}
