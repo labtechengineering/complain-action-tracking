@@ -1,7 +1,7 @@
 /* Persisted workflow additions. Supabase RPCs enforce permissions; no demo data or AI. */
 (()=>{'use strict';const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let context=null,data={issues:{},assignments:{}},bindings=[],poll=null,channel=null,refreshing=false;const drafts=new Map();
 const keyOf=t=>[t.p_assignment_id||'',t.p_issue_id||'',t.p_field].join(':');
-function message(e){const s=e?.message||String(e);if(s.includes('ALREADY_CERTIFIED'))return 'งานนี้รับรองแล้ว ไม่สามารถส่งต่อเพิ่มเติมได้';if(s.includes('ADDITIONAL_FORWARD_NOT_ALLOWED'))return 'สถานะงานเปลี่ยนแล้ว กรุณาเปิดใบงานใหม่';if(s.includes('LEGACY_SHARED_HAS_HISTORY'))return 'งานเก่านี้มีข้อมูลหรือประวัติร่วมหลายข้อ จึงยังแยกอัตโนมัติไม่ได้ กรุณาติดต่อผู้ดูแล';if(s.includes('LEGACY_SHARED_ASSIGNMENT'))return 'งานเดิมใช้ร่วมหลายข้อ กรุณาติดต่อผู้ดูแลก่อนดำเนินการ';if(s.includes('LAST_RECEIVER_ASSIGN_REPLACEMENT'))return 'กรุณาจัดแผนกผู้รับผิดชอบใหม่ก่อนยกเลิกแผนกสุดท้าย';if(s.includes('DEPARTMENT_ALREADY_ASSIGNED'))return 'แผนกนี้อยู่ในปัญหานี้แล้ว กรุณาเลือกแผนกอื่น';if(s.includes('RESPONSIBLE_OR_HEAD_REQUIRED'))return 'เฉพาะผู้รับผิดชอบหรือหัวหน้าแผนกที่ส่งต่อได้';return s.includes('NOTE_CONFLICT')?'มีผู้แก้คอมเมนต์ช่องนี้แล้ว โปรดคัดลอกข้อความของคุณไว้ก่อนเปิดหน้าใหม่':s.includes('TARGET_REVIEW_FINISH_OR_REOPEN')?'แผนกปลายทางนี้กำลังรอตรวจรับหรือปิดงานแล้ว ต้องเปิดงานแผนกนั้นกลับก่อน จึงเพิ่มปัญหาให้ได้':s.includes('REOPEN_BEFORE_FORWARD')?'เปิดแก้ไขคำตอบก่อนส่งต่อแผนก':s.includes('VERSION_CONFLICT')?'ข้อมูลเปลี่ยนแล้ว กรุณาเปิดใบงานใหม่ก่อนทำรายการ':s;}
+function message(e){const s=e?.message||String(e);if(s.includes('UNRELATED_NOT_ALLOWED')||s.includes('UNRELATED_AFTER_ACCEPT_NOT_ALLOWED'))return 'สถานะงานเปลี่ยนแล้ว หรือไม่มีสิทธิ์แจ้งไม่เกี่ยวข้อง กรุณาเปิดใบงานใหม่';if(s.includes('ALREADY_CERTIFIED'))return 'งานนี้รับรองแล้ว ไม่สามารถส่งต่อเพิ่มเติมได้';if(s.includes('ADDITIONAL_FORWARD_NOT_ALLOWED'))return 'สถานะงานเปลี่ยนแล้ว กรุณาเปิดใบงานใหม่';if(s.includes('LEGACY_SHARED_HAS_HISTORY'))return 'งานเก่านี้มีข้อมูลหรือประวัติร่วมหลายข้อ จึงยังแยกอัตโนมัติไม่ได้ กรุณาติดต่อผู้ดูแล';if(s.includes('LEGACY_SHARED_ASSIGNMENT'))return 'งานเดิมใช้ร่วมหลายข้อ กรุณาติดต่อผู้ดูแลก่อนดำเนินการ';if(s.includes('LAST_RECEIVER_ASSIGN_REPLACEMENT'))return 'กรุณาจัดแผนกผู้รับผิดชอบใหม่ก่อนยกเลิกแผนกสุดท้าย';if(s.includes('DEPARTMENT_ALREADY_ASSIGNED'))return 'แผนกนี้อยู่ในปัญหานี้แล้ว กรุณาเลือกแผนกอื่น';if(s.includes('RESPONSIBLE_OR_HEAD_REQUIRED'))return 'เฉพาะผู้รับผิดชอบหรือหัวหน้าแผนกที่ส่งต่อได้';return s.includes('NOTE_CONFLICT')?'มีผู้แก้คอมเมนต์ช่องนี้แล้ว โปรดคัดลอกข้อความของคุณไว้ก่อนเปิดหน้าใหม่':s.includes('TARGET_REVIEW_FINISH_OR_REOPEN')?'แผนกปลายทางนี้กำลังรอตรวจรับหรือปิดงานแล้ว ต้องเปิดงานแผนกนั้นกลับก่อน จึงเพิ่มปัญหาให้ได้':s.includes('REOPEN_BEFORE_FORWARD')?'เปิดแก้ไขคำตอบก่อนส่งต่อแผนก':s.includes('VERSION_CONFLICT')?'ข้อมูลเปลี่ยนแล้ว กรุณาเปิดใบงานใหม่ก่อนทำรายการ':s;}
 const value=t=>t.p_field==='problem'?String(data.issues?.[t.p_issue_id]||''):t.p_field==='qa_note'?String(data.assignments?.[t.p_assignment_id]?.qa_note||''):String(data.assignments?.[t.p_assignment_id]?.comments?.[t.p_field]||'');
 function setValue(t,v){if(t.p_field==='problem'){data.issues||={};data.issues[t.p_issue_id]=v;}else{data.assignments||={};const a=data.assignments[t.p_assignment_id]||={};if(t.p_field==='qa_note')a.qa_note=v;else{a.comments||={};a.comments[t.p_field]=v;}}}
 function api(args){return context.rpc('qa_workflow_notes_v1',{p_job_id:context.detail.job_id||context.jobId,...args});}
@@ -33,7 +33,7 @@ function mount(ctx){context=ctx;data=ctx.notes;bindings=[];
   if(QAWorkflow.permissions(QA.profile,ctx.detail,a).canFinalReview){const label=document.createElement('label');label.className='live-review-input';label.textContent='ความคิดเห็นตรวจรับ';const input=document.createElement('textarea');input.className='live-final-review-comment';input.maxLength=2000;input.placeholder='ผ่าน: เพิ่มความเห็นได้ · ไม่ผ่าน: ระบุสิ่งที่ต้องแก้';input.rows=2;label.append(input);const actions=panel.querySelector('.department-action-bar');if(actions)actions.before(label);else panel.append(label);}
   const rights=QAWorkflow.permissions(QA.profile,ctx.detail,a,{legacyLocked:a._legacyLocked===true});
   if(!a._catalogRead&&!a.self_response&&!a.unrelated_requested_at){
-   if(rights.canAccept&&a.status==='OPEN'&&!a.accepted_at&&!a.responsible_user){
+   if(canDeclareUnrelated(a,rights,QA.profile)){
     const button=document.createElement('button');button.type='button';button.className='secondary live-forward-button';button.textContent='ไม่เกี่ยวข้องกับแผนกฉัน';button.onclick=()=>forward(a,panel);
     (panel.querySelector('.department-action-bar')||panel).append(button);
    }
@@ -46,6 +46,14 @@ function mount(ctx){context=ctx;data=ctx.notes;bindings=[];
  startWatching();}
 async function refresh(){if(refreshing||document.hidden||!context)return;refreshing=true;try{const next=await api({});data=next;bindings.forEach(b=>b.update?.());}catch(e){console.warn('Live annotations refresh:',e?.message||e);}finally{refreshing=false;}}
 function startWatching(){clearInterval(poll);poll=setInterval(refresh,5000);if(channel&&QA.client.removeChannel)void QA.client.removeChannel(channel);channel=null;if(QA.client.channel){const id=context.detail.job_id||context.jobId;channel=QA.client.channel('qa-notes:'+id).on('postgres_changes',{event:'UPDATE',schema:'public',table:'qa_department_assignments',filter:'job_id=eq.'+id},refresh).on('postgres_changes',{event:'UPDATE',schema:'public',table:'qa_issue_items',filter:'job_id=eq.'+id},refresh).subscribe();}}
+// Before acceptance: existing rules. After acceptance: responsible user, own head or system admin only.
+function canDeclareUnrelated(a,rights,profile){
+ if(a._catalogRead||a.self_response||a.unrelated_requested_at||a.approval_requested_at||a.approved_at)return false;
+ if(a.status==='OPEN')return !!rights.canAccept&&!a.accepted_at&&!a.responsible_user;
+ if(a.status!=='IN_PROGRESS'||!a.responsible_user||a._legacyLocked||(a.issues||[]).length!==1)return false;
+ if(!unrelatedIssueAllowed(a,a.issues[0].issue_id))return false;
+ return !!rights.canEdit&&(rights.system||(rights.own&&(rights.responsible||profile.role==='department_admin')));
+}
 function unrelatedIssueAllowed(a,issueId){
  const ids=Array.isArray(a._actionIssueIds)?a._actionIssueIds:(a.issues||[]).map(i=>i.issue_id);
  return !!issueId&&ids.some(id=>String(id)===String(issueId));
