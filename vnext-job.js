@@ -1067,8 +1067,8 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
    const description=document.createElement('p');description.className='expanded-issue-description';
    description.textContent=i.description||'';description.insertAdjacentHTML('beforeend',mediaFor([i.issue_id],null,false));body.prepend(description);const comment=detail._sharedNotes?.issues?.[i.issue_id];if(comment){const p=document.createElement('p');p.textContent='System Admin: '+comment;description.after(p);}
   }
-  if(compactAdmin){const slot=document.createElement('span');slot.className='issue-admin-menu-slot';fold.querySelector('.issue-row-description').after(slot);mountAdminIssueMenu(slot,i);}
-  if(compactAdmin&&related.length===1){const header=fold.querySelector('.issue-department-state');if(header)mountAdminStatusMenu(header,related[0],i);}
+  if(compactAdmin&&related.length!==1){const slot=document.createElement('span');slot.className='issue-admin-menu-slot';fold.querySelector('.issue-row-description').after(slot);mountAdminIssueMenu(slot,i);}
+  if(compactAdmin&&related.length===1){const header=fold.querySelector('.issue-department-state');if(header)mountAdminStatusMenu(header,related[0],i,true);}
   const departmentFolds=new Map();
   if(foldDepartments&&related.length>1){
    const departmentsHost=body.querySelector('.admin-department-list');
@@ -1495,12 +1495,15 @@ function mountAdminMenu(header,label,entries){
  header.append(trigger);return trigger;
 }
 window.QAAdminMenu=mountAdminMenu;
-function mountAdminStatusMenu(header,a,i){
- if(QA.profile.role!=='system_admin'||a._catalogRead)return;
+function mountAdminStatusMenu(header,a,i,singleDepartment=false){
+ if(QA.profile.role!=='system_admin')return;
  const options=detail?._adminStatusOptions?.[a.assignment_id],entries=[];
- if(!a.self_response&&(a.issues||[]).length===1&&options?.version===a.version&&Array.isArray(options.actions)&&options.actions.length)entries.push({label:'จัดการสถานะงาน',run:()=>openAdminStatus(a,i,options)});
+ if(!a._catalogRead&&!a.self_response&&(a.issues||[]).length===1&&options?.version===a.version&&Array.isArray(options.actions)&&options.actions.length)entries.push({label:'จัดการสถานะงาน',run:()=>openAdminStatus(a,i,options)});
  const plan=detail?._partialOptions?.departments?.[String(i.issue_id)+':'+String(a.assignment_id)];
- if(plan)entries.push({label:'ลบแผนกนี้',danger:true,run:()=>openAdminPartialDelete(i,a,plan)});
+ if(singleDepartment){
+  const issuePlan=detail?._partialOptions?.issues?.[String(i.issue_id)];
+  if(issuePlan)entries.push({label:'ลบข้อปัญหานี้',danger:true,run:()=>openAdminPartialDelete(i,null,issuePlan)});
+ }else if(!a._catalogRead&&plan)entries.push({label:'ลบแผนกนี้',danger:true,run:()=>openAdminPartialDelete(i,a,plan)});
  mountAdminMenu(header,'เมนู '+a.department_code,entries);
 }
 function mountAdminIssueMenu(header,i){
