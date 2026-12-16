@@ -466,6 +466,7 @@ function appendCatalogUnassigned(parent,issues){
   article.innerHTML='<h3>'+esc(issue.issue_number)+'. '+esc(categoryName(issue.category_code,issue.category_other||'')||'รายละเอียดปัญหา')+
    '</h3><p class="expanded-issue-description">'+esc(issue.description||'')+'</p>';
   article.insertAdjacentHTML('beforeend',mediaFor([issue.issue_id],null,false));article.append(buildIssueFacts(issue,issue.request_due_date));
+  if(QA.profile.role==='system_admin'&&issue.issue_id!=='legacy')mountAdminIssueMenu(article.querySelector('h3'),issue);
   section.append(article);
  }
  parent.append(section);
@@ -505,6 +506,7 @@ function workflowReasonNote(event){
  return note;
 }
 async function render(requestedFocus={}){
+ closeAdminStatusMenu();
  if(!await flushDamageDrafts()){setNote('ยังมีมูลค่าความเสียหายที่บันทึกไม่สำเร็จ',true);return false;}
  if(activePickers.some(p=>p.isPreparing())){setNote(QAMediaPicker.preparingMessage);return false;}if(window.QAWork&&!await QAWork.flushAll()){setNote('ยังมีคอมเมนต์ที่บันทึกไม่สำเร็จ กรุณาตรวจสอบก่อนเปลี่ยนหน้า',true);return false;}const focusContext={...captureDetailFocus(),...requestedFocus};$('requestHeaderEditor')?._dispose?.();detailState('loading');damageDrafts.clear();activePickers.forEach(p=>p.destroy());activePickers=[];clearTimeout(departmentHighlightTimer);if(!jobId){setNote('ไม่พบหมายเลขงาน',true);detailState('error');return false;}
  try{
@@ -521,13 +523,19 @@ async function render(requestedFocus={}){
   loadCategoryNames(),catalogOnly?shared.detail:rpc('qa_vnext_job_detail',{p_job_id:jobId}),
   {rows:shared.media,roundReady:true},shared.rounds,shared.timeline,
   catalogOnly?{issues:{},assignments:{}}:rpc('qa_workflow_notes_v1',{p_job_id:jobId}),
-  shared.reasons,shared.damage,shared.executive]);
+  shared.reasons,shared.damage,shared.executive,
+  !catalogOnly&&QA.profile.role==='system_admin'?rpc('qa_admin_status_options_v1',{p_job_id:jobId}):{},
+  !catalogOnly&&QA.profile.role==='system_admin'?rpc('qa_admin_partial_options_v1',{p_job_id:jobId}):{}]);
  $('catalogReadOnly').hidden=!catalogOnly;
  $('pdfButton').hidden=catalogOnly;
  $('jobHistory').hidden=false;
  for(const index of [0,1,5])if(loaded[index].status==='rejected')throw loaded[index].reason;
  detail=loaded[1].value;
  detail._catalogOnly=catalogOnly;
+ detail._adminStatusOptions=loaded[9]?.status==='fulfilled'?loaded[9].value:{};
+ detail._partialOptions=loaded[10]?.status==='fulfilled'?loaded[10].value:{};
+ if(QA.profile.role==='system_admin'&&loaded[10]?.status==='rejected')console.warn('Partial trash options unavailable',loaded[10].reason);
+ if(!catalogOnly&&QA.profile.role==='system_admin'&&loaded[9]?.status==='rejected')console.warn('Admin status options unavailable',loaded[9].reason);
  detail._sharedNotes=shared.notes||{issues:{},assignments:{}};
  const executive=loaded[8]?.status==='fulfilled'?loaded[8].value:null;
  detail._executive=Array.isArray(executive?.certifications)?executive:null;
@@ -1059,6 +1067,8 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
    const description=document.createElement('p');description.className='expanded-issue-description';
    description.textContent=i.description||'';description.insertAdjacentHTML('beforeend',mediaFor([i.issue_id],null,false));body.prepend(description);const comment=detail._sharedNotes?.issues?.[i.issue_id];if(comment){const p=document.createElement('p');p.textContent='System Admin: '+comment;description.after(p);}
   }
+  if(compactAdmin){const slot=document.createElement('span');slot.className='issue-admin-menu-slot';fold.querySelector('.issue-row-description').after(slot);mountAdminIssueMenu(slot,i);}
+  if(compactAdmin&&related.length===1){const header=fold.querySelector('.issue-department-state');if(header)mountAdminStatusMenu(header,related[0],i);}
   const departmentFolds=new Map();
   if(foldDepartments&&related.length>1){
    const departmentsHost=body.querySelector('.admin-department-list');
@@ -1070,6 +1080,7 @@ function organizeDetailPanels(issueSheet,issueHost,openDepartments=[],reasons=ne
     departmentFold.open=openSet.has(departmentFold.dataset.departmentFold)||Boolean(nextDetailStep(a,i));
     const summary=document.createElement('summary');
     summary.innerHTML='<strong>'+esc(assignmentName(a))+'</strong>'+badge(a);
+    if(compactAdmin)mountAdminStatusMenu(summary,a,i);
     departmentFold.append(summary);
     departmentsHost.append(departmentFold);
     departmentFolds.set(String(a.assignment_id),departmentFold);
@@ -1144,6 +1155,7 @@ function timelineEntries(events){
 }
 function historyTitle(event,previous){
  const details=event.details||{};
+ if(details.kind==='ADMIN_STATUS_MAINTENANCE')return ({RELEASE:'คืนงานให้แผนก',RETURN_OWNER:'ย้อนสถานะเป็นกำลังดำเนินการ',RETURN_REVIEW:'ย้อนสถานะเป็นรอตรวจสอบ',WITHDRAW_UNRELATED:'ถอนการแจ้งไม่เกี่ยวข้อง',CANCEL_FORWARD:'ยกเลิกการส่งต่อ',CHANGE_FORWARD:'เปลี่ยนแผนกที่ส่งต่อ'}[details.operation]||'จัดการสถานะงาน')+' · '+event.department_code;
  if(details.kind==='EXEC_CERTIFY')return 'รับรองแล้ว · สำเร็จ · '+event.department_code;
  if(details.kind==='EXEC_RECHECK')return 'ส่งให้ตรวจสอบอีกครั้ง · '+event.department_code;
  if(isForwardHistory(event)){
@@ -1463,6 +1475,92 @@ function mountExecutiveControls(group,assignment,issue,related){
   actions.append(label);
  }else add('รับรอง','CERTIFY','executive-certify');
  group.append(actions);
+}
+
+let adminStatusMenuCleanup=null;
+function closeAdminStatusMenu(){if(adminStatusMenuCleanup)adminStatusMenuCleanup();}
+function mountAdminMenu(header,label,entries){
+ if(QA.profile.role!=='system_admin'||!header||!entries.length)return;
+ const trigger=document.createElement('button');trigger.type='button';trigger.className='admin-status-dots no-print';trigger.textContent='⋯';trigger.title=label;trigger.setAttribute('aria-label',label);trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
+ trigger.onclick=e=>{e.preventDefault();e.stopPropagation();const wasOpen=trigger.getAttribute('aria-expanded')==='true';closeAdminStatusMenu();if(wasOpen)return;
+  const menu=document.createElement('div');menu.className='admin-status-popover no-print';menu.setAttribute('role','menu');
+  for(const entry of entries){const item=document.createElement('button');item.type='button';item.setAttribute('role','menuitem');item.textContent=entry.label;if(entry.danger)item.classList.add('admin-delete-item');item.onclick=e=>{e.stopPropagation();closeAdminStatusMenu();void entry.run();};menu.append(item);}
+  document.body.append(menu);
+  const r=trigger.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.right-menu.offsetWidth,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=(r.bottom+menu.offsetHeight+8>innerHeight?Math.max(8,r.top-menu.offsetHeight-4):r.bottom+4)+'px';trigger.setAttribute('aria-expanded','true');
+  const outside=e=>{if(!menu.contains(e.target)&&!trigger.contains(e.target))closeAdminStatusMenu();};const key=e=>{if(e.key==='Escape'){closeAdminStatusMenu();trigger.focus();}};
+  adminStatusMenuCleanup=()=>{menu.remove();trigger.setAttribute('aria-expanded','false');document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key);window.removeEventListener('resize',closeAdminStatusMenu);window.removeEventListener('scroll',closeAdminStatusMenu,true);adminStatusMenuCleanup=null;};
+  document.addEventListener('pointerdown',outside);document.addEventListener('keydown',key);window.addEventListener('resize',closeAdminStatusMenu);window.addEventListener('scroll',closeAdminStatusMenu,true);
+  menu.querySelector('button')?.focus();
+ };
+ header.append(trigger);return trigger;
+}
+window.QAAdminMenu=mountAdminMenu;
+function mountAdminStatusMenu(header,a,i){
+ if(QA.profile.role!=='system_admin'||a._catalogRead)return;
+ const options=detail?._adminStatusOptions?.[a.assignment_id],entries=[];
+ if(!a.self_response&&(a.issues||[]).length===1&&options?.version===a.version&&Array.isArray(options.actions)&&options.actions.length)entries.push({label:'จัดการสถานะงาน',run:()=>openAdminStatus(a,i,options)});
+ const plan=detail?._partialOptions?.departments?.[String(i.issue_id)+':'+String(a.assignment_id)];
+ if(plan)entries.push({label:'ลบแผนกนี้',danger:true,run:()=>openAdminPartialDelete(i,a,plan)});
+ mountAdminMenu(header,'เมนู '+a.department_code,entries);
+}
+function mountAdminIssueMenu(header,i){
+ const plan=detail?._partialOptions?.issues?.[String(i.issue_id)];
+ if(QA.profile.role==='system_admin'&&plan)mountAdminMenu(header,'เมนูข้อปัญหา '+i.issue_number,[{label:'ลบข้อปัญหานี้',danger:true,run:()=>openAdminPartialDelete(i,null,plan)}]);
+}
+function partialDeleteMessage(code){
+ const messages={LAST_ISSUE:'ไม่สามารถลบข้อปัญหาสุดท้ายของใบงานได้ หากต้องการลบทั้งใบงานให้ใช้ปุ่มลบใบงาน',LAST_DEPARTMENT:'ไม่สามารถลบแผนกสุดท้ายที่รับผิดชอบข้อปัญหานี้ได้',LAST_ACTIVE_ASSIGNMENT:'ใบงานต้องมีแผนกที่รับผิดชอบเหลืออยู่',RESTORE_CHILD_FIRST:'กรุณากู้คืนแผนกที่อยู่ในถังขยะของข้อปัญหานี้ก่อน',LEGACY_UNLINKED:'ใบงานเก่ามีงานที่ยังไม่ได้ผูกกับข้อปัญหา จึงไม่สามารถลบแยกได้อย่างปลอดภัย',SHARED_ASSIGNMENT:'รายการนี้ใช้คำตอบร่วมหลายข้อ ไม่สามารถลบแยกได้อย่างปลอดภัย',DUPLICATE_DEPARTMENT:'ข้อปัญหานี้มีรายการของแผนกเดียวกันมากกว่าหนึ่งรายการ จึงไม่สามารถลบแยกได้',LINKED_HISTORY:'มีประวัติส่งต่อหรือคำตอบร่วมกับแผนกอื่น จึงไม่สามารถลบแยกได้อย่างปลอดภัย',LINKED_MEDIA:'มีไฟล์ที่อ้างอิงข้ามข้อปัญหาหรือแผนก จึงไม่สามารถลบแยกได้',PARTIAL_MEDIA_CONFLICT:'พบรูปหรือไฟล์ที่ใช้ร่วมกับงานอื่นหรือหาไฟล์ต้นฉบับไม่พบ จึงยังไม่ลบรายการ',PARTIAL_NOTIFICATION_BUSY:'มีการแจ้งเตือนที่กำลังส่งอยู่ กรุณาลองอีกครั้งภายหลัง',VERSION_CONFLICT:'มีการแก้ไขใบงานระหว่างเปิดหน้านี้ กรุณาเปิดใบงานใหม่',PARTIAL_SCHEMA_CHANGED:'โครงสร้างฐานข้อมูลเปลี่ยน กรุณาให้ผู้ดูแลตรวจสอบก่อนลบ',NOT_FOUND:'ไม่พบรายการนี้ กรุณาเปิดใบงานใหม่'};
+ const text=String(code||'');for(const [key,value] of Object.entries(messages))if(text.includes(key))return value;
+ if(/lock timeout|deadlock|55P03|40P01/i.test(text))return 'มีผู้ใช้งานกำลังแก้ไขข้อมูล กรุณาลองใหม่อีกครั้ง';
+ return text||'ไม่สามารถย้ายรายการไปถังขยะได้';
+}
+async function openAdminPartialDelete(i,a,plan){
+ if(QA.profile.role!=='system_admin'||document.querySelector('.executive-dialog'))return;
+ const dialog=document.createElement('dialog');dialog.className='executive-dialog admin-status-dialog';
+ dialog.innerHTML='<form novalidate><h3></h3><p class="muted admin-scope"></p><p class="partial-message"></p><p class="executive-error" role="alert"></p><div class="executive-actions"><button type="button" class="secondary executive-cancel">ยกเลิก</button><button type="submit" class="partial-delete-confirm">ย้ายไปถังขยะ</button></div></form>';
+ const form=dialog.querySelector('form'),cancel=form.querySelector('.executive-cancel'),submit=form.querySelector('[type=submit]'),error=form.querySelector('.executive-error');
+ form.querySelector('h3').textContent=a?'ลบแผนกนี้':'ลบข้อปัญหานี้';
+ form.querySelector('.admin-scope').textContent=(detail.car_code||jobId)+' · ข้อ '+i.issue_number+(a?' · '+a.department_code:'');
+ form.querySelector('.partial-message').textContent=plan.allowed?(a?'รายการของแผนกนี้ในข้อปัญหาที่เลือก':'ข้อปัญหานี้และทุกแผนกในข้อนี้')+' จะถูกย้ายไปถังขยะ คำตอบและไฟล์แนบจะถูกเก็บไว้ สามารถกู้คืนใน Settings ได้':partialDeleteMessage(plan.reason);
+ if(!plan.allowed){submit.hidden=true;cancel.textContent='ปิด';}
+ cancel.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.addEventListener('cancel',e=>{if(cancel.disabled)e.preventDefault();});
+ document.body.append(dialog);dialog.showModal();
+ const token=detail._partialOptions?.token;
+ form.onsubmit=async e=>{e.preventDefault();if(submit.disabled||!plan.allowed||!token)return;
+  if(activePickers.some(p=>p.isPreparing())||responseDrafts.size||[...responseQueues.values()].some(q=>q.length)){error.textContent='กรุณาบันทึกคำตอบและไฟล์แนบก่อนลบรายการ';return;}
+  submit.disabled=true;cancel.disabled=true;error.textContent='';
+  try{if(!await flushDamageDrafts()||window.QAWork&&!await QAWork.flushAll())throw Error('ยังมีข้อมูลที่บันทึกไม่สำเร็จ');
+   const result=await rpc('qa_admin_partial_archive_v1',{p_job_id:jobId,p_issue_id:i.issue_id,p_assignment_id:a?.assignment_id||null,p_expected_token:token});if(result?.success!==true)throw Error('ย้ายรายการไม่สำเร็จ');
+  }catch(e){error.textContent=partialDeleteMessage(e?.message||e);submit.disabled=false;cancel.disabled=false;return;}
+  dialog.close();
+  try{if(await render({action:'ADMIN_PARTIAL_ARCHIVE'}))setNote('ย้ายรายการไปถังขยะแล้ว');else setNote('ทำรายการแล้ว กรุณาเปิดใบงานใหม่',true);}catch(e){setNote('ทำรายการแล้ว กรุณาเปิดใบงานใหม่',true);}
+ };
+}
+const adminStatusLabels={RELEASE:'ย้อนกลับเป็นรอรับงาน',WITHDRAW_UNRELATED:'ถอนการแจ้งไม่เกี่ยวข้อง',RETURN_OWNER:'ย้อนกลับเป็นกำลังดำเนินการ',RETURN_REVIEW:'ย้อนกลับเป็นรอตรวจสอบ',CANCEL_FORWARD:'ยกเลิกการส่งต่อแผนกนี้',CHANGE_FORWARD:'เปลี่ยนแผนกปลายทาง'};
+async function openAdminStatus(a,i,options){
+ if(QA.profile.role!=='system_admin'||document.querySelector('.executive-dialog'))return;
+ const dialog=document.createElement('dialog');dialog.className='executive-dialog admin-status-dialog';
+ dialog.innerHTML='<form novalidate><h3>จัดการสถานะงาน</h3><p class="muted admin-scope"></p><p class="admin-current"></p><fieldset><legend>ต้องการดำเนินการ</legend><div class="admin-status-choices"></div></fieldset><label class="admin-target-field" hidden>แผนกปลายทาง<select name="target"><option value="">เลือกแผนก</option></select></label><p class="executive-error" role="alert"></p><div class="executive-actions"><button type="button" class="secondary executive-cancel">ยกเลิก</button><button type="submit">ยืนยันการเปลี่ยน</button></div></form>';
+ const form=dialog.querySelector('form'),cancel=form.querySelector('.executive-cancel'),submit=form.querySelector('[type=submit]'),error=form.querySelector('.executive-error'),target=form.elements.target,field=form.querySelector('.admin-target-field');
+ dialog.querySelector('.admin-scope').textContent=(detail.car_code||jobId)+' · ข้อ '+i.issue_number+' · '+a.department_code;
+ dialog.querySelector('.admin-current').textContent='สถานะปัจจุบัน: '+(a.unrelated_requested_at?'รอเลือกแผนก':a.status==='IN_PROGRESS'&&a.approval_requested_at?'รอหัวหน้าตรวจ':assignmentStatus(a,i));
+ for(const key of options.actions){if(!Object.hasOwn(adminStatusLabels,key))continue;const label=document.createElement('label'),input=document.createElement('input');input.type='radio';input.name='operation';input.value=key;label.append(input,document.createTextNode(' '+adminStatusLabels[key]));form.querySelector('.admin-status-choices').append(label);}
+ for(const code of options.targets||[])target.add(new Option(code,code));
+ const selected=()=>form.querySelector('[name=operation]:checked')?.value;
+ form.onchange=e=>{if(e.target.name==='operation'){field.hidden=selected()!=='CHANGE_FORWARD';error.textContent='';}};
+ cancel.onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.addEventListener('cancel',e=>{if(cancel.disabled)e.preventDefault();});
+ document.body.append(dialog);dialog.showModal();
+ form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;const action=selected();
+  if(!action){error.textContent='กรุณาเลือกวิธีดำเนินการ';form.querySelector('[name=operation]')?.focus();return;}
+  if(action==='CHANGE_FORWARD'&&!target.value){error.textContent='กรุณาเลือกแผนกปลายทาง';target.focus();return;}
+  if(activePickers.some(p=>p.isPreparing())||[...responseDrafts.keys()].some(k=>k.startsWith(String(a.assignment_id)+':'))||[...responseQueues.entries()].some(([k,v])=>k.startsWith(String(a.assignment_id)+':')&&v.length)){error.textContent='กรุณาบันทึกคำตอบและไฟล์แนบก่อนจัดการสถานะ';return;}
+  submit.disabled=true;cancel.disabled=true;error.textContent='';let result;
+  try{if(!await flushDamageDrafts()||window.QAWork&&!await QAWork.flushAll())throw Error('ยังมีข้อมูลที่บันทึกไม่สำเร็จ');
+   result=await rpc('qa_admin_status_apply_v1',{p_assignment_id:a.assignment_id,p_issue_id:i.issue_id,p_expected_version:a.version,p_action:action,p_target:action==='CHANGE_FORWARD'?target.value:null});
+  }catch(e){const msg=String(e?.message||e);error.textContent=/VERSION_CONFLICT|ADMIN_ACTION_NOT_ALLOWED|INVALID_ADMIN_TARGET/.test(msg)?'สถานะงานหรือสิทธิ์เปลี่ยนแล้ว กรุณาเปิดใบงานใหม่':requestEditError(e);submit.disabled=false;cancel.disabled=false;return;}
+  dialog.close();
+  if(result?.event_id){try{queueRequestEvents([result]);await sendRequestLines();}catch(e){console.warn('Receiver change notification pending',e);}}
+  try{if(await render({action:'ADMIN_STATUS',issueId:i.issue_id,assignmentId:result?.assignment_id||a.assignment_id}))setNote('จัดการสถานะเรียบร้อยแล้ว');else setNote('ทำรายการแล้ว กรุณาเปิดใบงานใหม่',true);}catch(e){setNote('ทำรายการแล้ว กรุณาเปิดใบงานใหม่',true);}
+ };
 }
 
 async function openExecutiveAction(assignment,issue,related,action){
